@@ -109,12 +109,19 @@ export default function VoiceAssistantPage() {
     return null;
   }, [visibleItems]);
 
+  const activeResults = useMemo(() => {
+    if (liveActivity?.results && liveActivity.results.rows.length > 0) {
+      return liveActivity.results;
+    }
+    return latestResultMsg?.results ?? null;
+  }, [liveActivity?.results, latestResultMsg?.results]);
+
   React.useEffect(() => {
-    if (latestResultMsg?.id) {
+    if (latestResultMsg?.id || (liveActivity?.results && liveActivity.results.rows.length > 0)) {
       setRightView('data');
       setDataPage(1);
     }
-  }, [latestResultMsg?.id]);
+  }, [latestResultMsg?.id, liveActivity?.results]);
 
   React.useEffect(() => {
     const onExportCsv = () => {
@@ -245,12 +252,22 @@ export default function VoiceAssistantPage() {
 
       {/* RIGHT PANEL: Schema Visualizer & Query Data View */}
       <section className="relative hidden lg:flex flex-1 flex-col bg-[#000000] overflow-hidden">
-        {latestResultMsg && (
+        {activeResults && (
           <div className="absolute right-4 top-4 z-20 flex items-center gap-2">
             {rightView === 'data' && (
               <button
                 type="button"
-                onClick={() => handleExportMessage(latestResultMsg)}
+                onClick={() =>
+                  handleExportMessage(
+                    latestResultMsg ?? {
+                      id: 'live-export',
+                      role: 'assistant',
+                      content: '',
+                      results: activeResults,
+                      timestamp: new Date().toISOString(),
+                    }
+                  )
+                }
                 className="inline-flex items-center gap-1.5 rounded-full border border-[#262626] bg-[#111111]/90 px-3 py-1.5 text-[11px] font-medium text-[#E4E4E7] hover:bg-[#171717] hover:text-[#FFFFFF] backdrop-blur transition-colors cursor-pointer"
                 title="Export results to CSV"
               >
@@ -281,19 +298,19 @@ export default function VoiceAssistantPage() {
                     : 'text-[#A1A1AA] hover:text-[#FFFFFF]'
                 )}
               >
-                Data ({latestResultMsg.results?.rowCount ?? 0})
+                Data ({activeResults.rowCount ?? activeResults.rows.length})
               </button>
             </div>
           </div>
         )}
 
-        {rightView === 'data' && latestResultMsg?.results ? (
+        {rightView === 'data' && activeResults ? (
           (() => {
-            const totalRows = latestResultMsg.results.rows.length;
+            const totalRows = activeResults.rows.length;
             const totalPages = Math.max(1, Math.ceil(totalRows / pageSize));
             const safePage = Math.min(dataPage, totalPages);
             const startIdx = (safePage - 1) * pageSize;
-            const pageRows = latestResultMsg.results.rows.slice(startIdx, startIdx + pageSize);
+            const pageRows = activeResults.rows.slice(startIdx, startIdx + pageSize);
 
             return (
               <div className="flex h-full flex-col overflow-hidden p-5 pt-14">
@@ -301,7 +318,7 @@ export default function VoiceAssistantPage() {
                   <table className="w-full border-collapse text-left text-xs">
                     <thead className="sticky top-0 bg-[#111111] text-[#A1A1AA]">
                       <tr>
-                        {latestResultMsg.results.columns.map((col) => (
+                        {activeResults.columns.map((col) => (
                           <th
                             key={col.name}
                             className="border-b border-[#262626] px-3.5 py-2.5 font-medium whitespace-nowrap"
@@ -314,7 +331,7 @@ export default function VoiceAssistantPage() {
                     <tbody className="divide-y divide-[#1A1A1A] text-[#E4E4E7]">
                       {pageRows.map((row, idx) => (
                         <tr key={startIdx + idx} className="hover:bg-[#111111]/70">
-                          {latestResultMsg.results!.columns.map((col) => {
+                          {activeResults.columns.map((col) => {
                             const val = row[col.name];
                             return (
                               <td key={col.name} className="px-3.5 py-2 whitespace-nowrap max-w-[280px] truncate">
