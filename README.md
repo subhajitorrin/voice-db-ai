@@ -1,36 +1,51 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# VoiceDB AI — Voice-Powered PostgreSQL Assistant
 
-## Getting Started
+Full-stack monorepo combining a **Next.js 16** frontend workspace with a **Python LiveKit + LangGraph** real-time voice agent.
 
-First, run the development server:
+## Project Structure
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+```text
+sql-voice-ai-agent/
+├── src/                        # Next.js 16 Frontend & API Routes
+│   ├── app/
+│   │   ├── page.tsx            # Quick-connect / Demo entry
+│   │   ├── app/
+│   │   │   ├── page.tsx        # Split-pane Voice AI Assistant (fixed Voice Orb + scrollable results)
+│   │   │   ├── sql-editor/     # Monaco SQL Editor + Schema sidebar
+│   │   │   ├── schema/         # Live PostgreSQL schema & sample records
+│   │   │   └── connections/    # localStorage PostgreSQL connections & guardrails
+│   │   └── api/
+│   │       ├── ai/ask/         # OpenAI gpt-4o-mini NL-to-SQL + summarization
+│   │       ├── db/             # PostgreSQL test, schema, and query endpoints (pg)
+│   │       └── livekit/token/  # LiveKit room JWT minting endpoint
+│   ├── components/             # Reusable VoiceOrb, ChatMessage, QueryResultsTable, SchemaTree
+│   ├── context/                # localStorage-backed AppProvider
+│   └── services/               # Client database & AI service layer
+└── agent/                      # Production Python Voice AI Agent
+    ├── pyproject.toml
+    ├── Dockerfile
+    ├── tests/
+    └── src/voicedb_agent/
+        ├── main.py             # LiveKit Worker (Silero VAD + Deepgram STT + gpt-4o-mini + Cartesia TTS)
+        ├── config.py           # Pydantic BaseSettings
+        ├── db/                 # async psycopg3 runner, schema discovery, sqlglot AST guardrails
+        ├── tools/              # LangChain @tool wrappers (get_schema_tables, get_table_fields_tool, run_sql_query)
+        ├── graph/              # LangGraph StateGraph SQL reasoning workflow
+        └── voice/              # Prompts & LiveKit Data Channel event publisher
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Run Frontend
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+```bash
+pnpm install
+pnpm run dev
+```
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Run Python LiveKit Agent
 
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+```bash
+cd agent
+uv venv
+uv pip install -e ".[dev]"
+python -m voicedb_agent.main dev
+```

@@ -40,3 +40,11 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 .env
+
+# python agent
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+agent/.env
+agent/*.egg-info/
