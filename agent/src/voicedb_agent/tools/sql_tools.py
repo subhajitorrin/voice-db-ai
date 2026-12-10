@@ -227,14 +227,20 @@ def build_sql_tools(
                 {"sql": validation.normalized_sql, "results": result},
             )
 
-        return json.dumps(
-            {
-                "ok": True,
-                "sql": validation.normalized_sql,
-                "rowCount": result["rowCount"],
-                "previewRows": result["rows"][:10],
-            },
-            default=str,
-        )
+        payload: dict[str, Any] = {
+            "ok": True,
+            "sql": validation.normalized_sql,
+            "rowCount": result["rowCount"],
+            "previewRows": result["rows"][:10],
+        }
+        if validation.is_mutation and result["rowCount"] == 0 and re.match(
+            r"^\s*(?:INSERT|UPDATE|DELETE)\b", exec_sql, re.IGNORECASE
+        ):
+            payload["note"] = (
+                "0 rows were affected. Do NOT tell the user that rows were added, "
+                "updated, or deleted; explain that 0 rows matched or a referenced table may be empty."
+            )
+
+        return json.dumps(payload, default=str)
 
     return [get_schema_tables, get_table_fields_tool, run_sql_query]

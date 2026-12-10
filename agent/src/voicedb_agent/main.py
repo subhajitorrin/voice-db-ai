@@ -213,7 +213,11 @@ async def entrypoint(ctx: JobContext) -> None:
     session = AgentSession(
         vad=silero.VAD.load(),
         stt=deepgram.STT(model=settings.deepgram_model),
-        llm=openai.LLM(model=settings.openai_model),
+        llm=openai.LLM(
+            model=settings.openai_model,
+            timeout=60.0,
+            max_retries=2,
+        ),
         tts=piper_tts,
         allow_interruptions=True,
     )

@@ -96,7 +96,7 @@ def describe_sql_milestone(event_type: str, payload: dict[str, Any]) -> str | No
         return "Finished that step, wrapping up now."
 
     if event_type == "sql_generated":
-        return "Running that query now."
+        return "I'm processing that now."
 
     return None
 
