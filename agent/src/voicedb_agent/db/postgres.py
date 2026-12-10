@@ -1,10 +1,70 @@
 import asyncio
 from datetime import date, datetime
 from decimal import Decimal
+from queue import Empty, Full, LifoQueue
+import threading
 import time
 from typing import Any
 import psycopg
 from psycopg.rows import dict_row
+
+_POOL_MAX_SIZE = 4
+_pools_lock = threading.Lock()
+_pools: dict[str, LifoQueue[psycopg.Connection[Any]]] = {}
+
+
+def _get_pool(connection_url: str) -> LifoQueue[psycopg.Connection[Any]]:
+    with _pools_lock:
+        pool = _pools.get(connection_url)
+        if pool is None:
+            pool = LifoQueue(maxsize=_POOL_MAX_SIZE)
+            _pools[connection_url] = pool
+        return pool
+
+
+def _acquire_connection(connection_url: str) -> psycopg.Connection[Any]:
+    pool = _get_pool(connection_url)
+    while True:
+        try:
+            conn = pool.get_nowait()
+        except Empty:
+            return psycopg.connect(
+                connection_url,
+                connect_timeout=8,
+                row_factory=dict_row,
+            )
+
+        if conn.closed:
+            continue
+        try:
+            # Ensure clean idle state before reusing
+            if conn.info.transaction_status != psycopg.pq.TransactionStatus.IDLE:
+                conn.rollback()
+            return conn
+        except Exception:
+            try:
+                conn.close()
+            except Exception:
+                pass
+
+
+def _release_connection(connection_url: str, conn: psycopg.Connection[Any]) -> None:
+    if conn.closed:
+        return
+    try:
+        if conn.info.transaction_status != psycopg.pq.TransactionStatus.IDLE:
+            conn.rollback()
+        _get_pool(connection_url).put_nowait(conn)
+    except Full:
+        try:
+            conn.close()
+        except Exception:
+            pass
+    except Exception:
+        try:
+            conn.close()
+        except Exception:
+            pass
 
 
 def _serialize_value(val: Any) -> Any:
@@ -26,11 +86,8 @@ def _execute_sync(
 ) -> dict[str, Any]:
     start = time.perf_counter()
 
-    with psycopg.connect(
-        connection_url,
-        connect_timeout=8,
-        row_factory=dict_row,
-    ) as conn:
+    conn = _acquire_connection(connection_url)
+    try:
         with conn.cursor() as cur:
             cur.execute(f"SET LOCAL statement_timeout = {int(statement_timeout_ms)};")
             if read_only:
@@ -76,6 +133,14 @@ def _execute_sync(
                 truncated = False
 
         conn.commit()
+    except Exception:
+        try:
+            conn.rollback()
+        except Exception:
+            pass
+        raise
+    finally:
+        _release_connection(connection_url, conn)
 
     elapsed_ms = max(1, int((time.perf_counter() - start) * 1000))
     return {

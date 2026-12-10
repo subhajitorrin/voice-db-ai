@@ -42,6 +42,8 @@ export default function VoiceAssistantPage() {
     agentBands,
     audioOutputEnabled,
     setAudioOutputEnabled,
+    micMuted,
+    toggleMicMute,
     pendingApproval,
     setPendingApproval,
     liveActivity,
@@ -151,26 +153,6 @@ export default function VoiceAssistantPage() {
                 )}
                 <span>{securitySettings.readOnlyMode ? 'Read-Only' : 'Read + Write'}</span>
               </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  const next = !audioOutputEnabled;
-                  setAudioOutputEnabled(next);
-                  if (!next && typeof window !== 'undefined' && 'speechSynthesis' in window) {
-                    window.speechSynthesis.cancel();
-                  }
-                }}
-                className="inline-flex items-center justify-center rounded-lg border border-[#262626] bg-[#111111] p-1.5 text-[#A1A1AA] hover:bg-[#171717] hover:text-[#FFFFFF] transition-colors"
-                title={audioOutputEnabled ? 'Sound On' : 'Muted'}
-                aria-label="Toggle spoken audio"
-              >
-                {audioOutputEnabled ? (
-                  <Volume2 className="h-4 w-4 text-[#FFFFFF]" />
-                ) : (
-                  <VolumeX className="h-4 w-4" />
-                )}
-              </button>
             </div>
           </div>
         </div>
@@ -182,6 +164,10 @@ export default function VoiceAssistantPage() {
           durationSec={durationSec}
           agentBands={agentBands}
           onToggleSession={toggleVoiceSession}
+          micMuted={micMuted}
+          onToggleMicMute={toggleMicMute}
+          muted={!audioOutputEnabled}
+          onToggleMute={() => setAudioOutputEnabled(!audioOutputEnabled)}
         />
 
         {/* Quick Prompts */}

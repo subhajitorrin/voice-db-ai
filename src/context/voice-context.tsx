@@ -41,6 +41,8 @@ interface VoiceContextValue {
   agentBands: FiveBands;
   audioOutputEnabled: boolean;
   setAudioOutputEnabled: React.Dispatch<React.SetStateAction<boolean>>;
+  micMuted: boolean;
+  toggleMicMute: () => Promise<void>;
   pendingApproval: PendingApprovalState | null;
   setPendingApproval: React.Dispatch<React.SetStateAction<PendingApprovalState | null>>;
   liveActivity: LiveWorkspaceActivity | null;
@@ -936,6 +938,20 @@ export function VoiceProvider({ children }: { children: React.ReactNode }) {
     pushToast({ title: 'Deletion cancelled', variant: 'info' });
   };
 
+  const [micMuted, setMicMuted] = useState(false);
+
+  const toggleMicMute = async () => {
+    const nextMuted = !micMuted;
+    setMicMuted(nextMuted);
+    if (livekitRoomRef.current) {
+      try {
+        await livekitRoomRef.current.localParticipant.setMicrophoneEnabled(!nextMuted);
+      } catch {
+        // ignore transient mic toggle errors
+      }
+    }
+  };
+
   const value: VoiceContextValue = {
     sessionActive,
     livekitConnected,
@@ -944,6 +960,8 @@ export function VoiceProvider({ children }: { children: React.ReactNode }) {
     agentBands: sessionActive ? agentBands : ZERO_BANDS,
     audioOutputEnabled,
     setAudioOutputEnabled,
+    micMuted,
+    toggleMicMute,
     pendingApproval,
     setPendingApproval,
     liveActivity,

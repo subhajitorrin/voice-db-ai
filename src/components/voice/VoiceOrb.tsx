@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { Mic, MicOff } from 'lucide-react';
+import { Mic, MicOff, Volume2, VolumeX } from 'lucide-react';
 import type { VoiceOrbState } from '@/types';
 import type { FiveBands } from '@/context/voice-context';
 import { cn, formatTimerSeconds } from '@/lib/utils';
@@ -13,6 +13,10 @@ export function VoiceOrb({
   durationSec,
   agentBands,
   onToggleSession,
+  muted = false,
+  onToggleMute,
+  micMuted = false,
+  onToggleMicMute,
   className,
 }: {
   sessionActive: boolean;
@@ -20,6 +24,10 @@ export function VoiceOrb({
   durationSec: number;
   agentBands: FiveBands;
   onToggleSession: () => void;
+  muted?: boolean;
+  onToggleMute?: () => void;
+  micMuted?: boolean;
+  onToggleMicMute?: () => void;
   className?: string;
 }) {
   const isSpeaking = state === 'speaking';
@@ -51,30 +59,69 @@ export function VoiceOrb({
         />
       </div>
 
-      {/* Simple On / Off Toggle Button */}
-      <button
-        type="button"
-        onClick={onToggleSession}
-        aria-label={sessionActive ? 'Turn voice off' : 'Turn voice on'}
-        className={cn(
-          'inline-flex items-center gap-2 rounded-full border px-5 py-2.5 text-xs font-medium transition-colors cursor-pointer',
-          sessionActive
-            ? 'border-[#D03839]/40 bg-[#D03839]/15 text-[#FFFFFF] hover:bg-[#D03839]/25'
-            : 'border-[#262626] bg-[#171717] text-[#FFFFFF] hover:bg-[#262626]'
+      {/* Simple On / Off Toggle Button + Mute Button */}
+      <div className="flex items-center justify-center gap-2">
+        <button
+          type="button"
+          onClick={onToggleSession}
+          aria-label={sessionActive ? 'Turn voice off' : 'Turn voice on'}
+          className={cn(
+            'inline-flex items-center gap-2 rounded-full border px-5 py-2.5 text-xs font-medium transition-colors cursor-pointer',
+            sessionActive
+              ? 'border-[#D03839]/40 bg-[#D03839]/15 text-[#FFFFFF] hover:bg-[#D03839]/25'
+              : 'border-[#262626] bg-[#171717] text-[#FFFFFF] hover:bg-[#262626]'
+          )}
+        >
+          {sessionActive ? (
+            <>
+              <MicOff className="h-4 w-4 text-[#D03839]" />
+              <span>Turn Off</span>
+            </>
+          ) : (
+            <>
+              <Mic className="h-4 w-4 text-[#FFFFFF]" />
+              <span>Turn On</span>
+            </>
+          )}
+        </button>
+
+        {onToggleMicMute && (
+          <button
+            type="button"
+            onClick={onToggleMicMute}
+            disabled={!sessionActive}
+            aria-label={micMuted ? 'Unmute microphone' : 'Mute microphone'}
+            title={micMuted ? 'Unmute Mic' : 'Mute Mic'}
+            className={cn(
+              'inline-flex items-center justify-center rounded-full border p-2.5 text-xs font-medium transition-colors',
+              !sessionActive
+                ? 'border-[#262626] bg-[#171717] text-[#52525B] opacity-50 cursor-not-allowed'
+                : micMuted
+                ? 'border-[#D03839]/40 bg-[#D03839]/15 text-[#D03839] hover:bg-[#D03839]/25 cursor-pointer'
+                : 'border-[#262626] bg-[#171717] text-[#A1A1AA] hover:bg-[#262626] hover:text-[#FFFFFF] cursor-pointer'
+            )}
+          >
+            {micMuted ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
+          </button>
         )}
-      >
-        {sessionActive ? (
-          <>
-            <MicOff className="h-4 w-4 text-[#D03839]" />
-            <span>Turn Off</span>
-          </>
-        ) : (
-          <>
-            <Mic className="h-4 w-4 text-[#FFFFFF]" />
-            <span>Turn On</span>
-          </>
+
+        {onToggleMute && (
+          <button
+            type="button"
+            onClick={onToggleMute}
+            aria-label={muted ? 'Unmute audio' : 'Mute audio'}
+            title={muted ? 'Unmute' : 'Mute'}
+            className={cn(
+              'inline-flex items-center justify-center rounded-full border p-2.5 text-xs font-medium transition-colors cursor-pointer',
+              muted
+                ? 'border-[#D03839]/40 bg-[#D03839]/15 text-[#D03839] hover:bg-[#D03839]/25'
+                : 'border-[#262626] bg-[#171717] text-[#A1A1AA] hover:bg-[#262626] hover:text-[#FFFFFF]'
+            )}
+          >
+            {muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
+          </button>
         )}
-      </button>
+      </div>
     </div>
   );
 }

@@ -1,13 +1,31 @@
+import json
 from langchain_core.messages import HumanMessage, SystemMessage
 from langchain_openai import ChatOpenAI
 from langgraph.graph import START, StateGraph
 from langgraph.prebuilt import ToolNode, tools_condition
 
 from voicedb_agent.config import settings
+from voicedb_agent.db.schema import list_tables
 from voicedb_agent.graph.state import SqlAgentState
 from voicedb_agent.telemetry.logger import write_agent_log
 from voicedb_agent.tools.sql_tools import ApprovalRequester, EventEmitter, build_sql_tools
 from voicedb_agent.voice.prompts import build_sql_system_prompt
+
+_llm_cache: dict[str, ChatOpenAI] = {}
+_graph_cache: dict[tuple[str, bool, int | None, int | None], object] = {}
+
+
+def _get_llm() -> ChatOpenAI:
+    model = settings.openai_model
+    llm = _llm_cache.get(model)
+    if llm is None:
+        llm = ChatOpenAI(
+            model=model,
+            api_key=settings.openai_api_key,
+            temperature=0.1,
+        )
+        _llm_cache[model] = llm
+    return llm
 
 
 def create_sql_graph(
@@ -25,16 +43,22 @@ def create_sql_graph(
         request_delete_approval=request_delete_approval,
     )
 
-    llm = ChatOpenAI(
-        model=settings.openai_model,
-        api_key=settings.openai_api_key,
-        temperature=0.1,
-    ).bind_tools(tools)
+    llm = _get_llm().bind_tools(tools)
 
-    system_prompt = build_sql_system_prompt(read_only)
+    base_system_prompt = build_sql_system_prompt(read_only)
 
     async def call_model(state: SqlAgentState):
-        msgs = [SystemMessage(content=system_prompt), *state["messages"]]
+        tables_hint = ""
+        try:
+            tables = await list_tables(connection_url)
+            if tables:
+                tables_hint = (
+                    "\n\nAvailable tables (preloaded, no need to call get_schema_tables unless refreshing):\n"
+                    + json.dumps(tables, default=str)
+                )
+        except Exception:
+            pass
+        msgs = [SystemMessage(content=base_system_prompt + tables_hint), *state["messages"]]
         response = await llm.ainvoke(msgs)
         write_agent_log(
             "LANGGRAPH_LLM_STEP",
@@ -65,12 +89,21 @@ async def run_sql_question(
 ) -> str:
     """Run a natural-language database question through the LangGraph SQL agent."""
     write_agent_log("LANGGRAPH_START", {"question": question, "readOnly": read_only})
-    graph = create_sql_graph(
+    cache_key = (
         connection_url,
-        read_only=read_only,
-        emit_event=emit_event,
-        request_delete_approval=request_delete_approval,
+        read_only,
+        id(emit_event) if emit_event is not None else None,
+        id(request_delete_approval) if request_delete_approval is not None else None,
     )
+    graph = _graph_cache.get(cache_key)
+    if graph is None:
+        graph = create_sql_graph(
+            connection_url,
+            read_only=read_only,
+            emit_event=emit_event,
+            request_delete_approval=request_delete_approval,
+        )
+        _graph_cache[cache_key] = graph
     final_state = await graph.ainvoke({"messages": [HumanMessage(content=question)]})
     last_message = final_state["messages"][-1]
     answer = str(last_message.content)
