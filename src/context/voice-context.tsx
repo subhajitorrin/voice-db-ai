@@ -38,6 +38,7 @@ interface VoiceContextValue {
   livekitConnected: boolean;
   orbState: VoiceOrbState;
   durationSec: number;
+  responseLatencyMs: number | null;
   agentBands: FiveBands;
   audioOutputEnabled: boolean;
   setAudioOutputEnabled: React.Dispatch<React.SetStateAction<boolean>>;
@@ -77,7 +78,9 @@ export function VoiceProvider({ children }: { children: React.ReactNode }) {
   const [livekitConnected, setLivekitConnected] = useState(false);
   const [orbState, setOrbState] = useState<VoiceOrbState>('idle');
   const [durationSec, setDurationSec] = useState(0);
+  const [responseLatencyMs, setResponseLatencyMs] = useState<number | null>(null);
   const [agentBands, setAgentBands] = useState<FiveBands>(ZERO_BANDS);
+  const thinkingStartRef = useRef<number | null>(null);
   const [audioOutputEnabled, setAudioOutputEnabled] = useState(true);
   const [pendingApproval, setPendingApproval] = useState<PendingApprovalState | null>(null);
   const [liveActivity, setLiveActivity] = useState<LiveWorkspaceActivity | null>(null);
@@ -131,11 +134,11 @@ export function VoiceProvider({ children }: { children: React.ReactNode }) {
     let cancelled = false;
     const freqData = new Uint8Array(64);
     const bandRanges: [number, number][] = [
-      [1, 3],
-      [3, 6],
-      [6, 10],
-      [10, 15],
-      [15, 22],
+      [1, 4],
+      [4, 9],
+      [9, 16],
+      [16, 28],
+      [28, 48],
     ];
 
     const tick = (now: number) => {
@@ -150,7 +153,8 @@ export function VoiceProvider({ children }: { children: React.ReactNode }) {
             sum += freqData[i] ?? 0;
           }
           const avg = sum / Math.max(1, end - start) / 255;
-          return Math.min(1, Math.pow(avg * 1.55, 0.85));
+          const gated = avg < 0.02 ? 0 : avg;
+          return Math.min(1, Math.pow(gated * 1.65, 0.8));
         }) as FiveBands;
         setAgentBands(next);
       } else if (orbStateRef.current === 'speaking') {
@@ -635,8 +639,15 @@ export function VoiceProvider({ children }: { children: React.ReactNode }) {
 
           if (ev.type === 'agent_state') {
             if (ev.state === 'speaking') {
+              if (thinkingStartRef.current !== null) {
+                setResponseLatencyMs(Math.round(performance.now() - thinkingStartRef.current));
+                thinkingStartRef.current = null;
+              }
               setOrbState('speaking');
             } else if (ev.state === 'processing') {
+              if (thinkingStartRef.current === null) {
+                thinkingStartRef.current = performance.now();
+              }
               setOrbState('processing');
               setLiveActivity({
                 id: createId('live'),
@@ -957,6 +968,7 @@ export function VoiceProvider({ children }: { children: React.ReactNode }) {
     livekitConnected,
     orbState,
     durationSec,
+    responseLatencyMs,
     agentBands: sessionActive ? agentBands : ZERO_BANDS,
     audioOutputEnabled,
     setAudioOutputEnabled,

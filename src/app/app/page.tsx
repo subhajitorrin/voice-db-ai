@@ -39,6 +39,7 @@ export default function VoiceAssistantPage() {
     sessionActive,
     orbState,
     durationSec,
+    responseLatencyMs,
     agentBands,
     audioOutputEnabled,
     setAudioOutputEnabled,
@@ -142,8 +143,8 @@ export default function VoiceAssistantPage() {
                 className={cn(
                   'inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors',
                   securitySettings.readOnlyMode
-                    ? 'border-[#67B98B]/50 bg-[#171717] text-[#FFFFFF]'
-                    : 'border-[#F4AE29]/55 bg-[#E6E8B2]/55 text-[#F4AE29]'
+                    ? 'border-[#262626] bg-[#171717] text-[#E4E4E7] hover:bg-[#1F1F1F]'
+                    : 'border-[#23784F]/50 bg-[#23784F]/15 text-[#67B98B] hover:bg-[#23784F]/25'
                 )}
               >
                 {securitySettings.readOnlyMode ? (
@@ -162,6 +163,7 @@ export default function VoiceAssistantPage() {
           sessionActive={sessionActive}
           state={orbState}
           durationSec={durationSec}
+          responseLatencyMs={responseLatencyMs}
           agentBands={agentBands}
           onToggleSession={toggleVoiceSession}
           micMuted={micMuted}

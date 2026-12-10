@@ -39,7 +39,7 @@ export function FiveDotsVisualizer({
           <span
             key={idx}
             className={cn(
-              'rounded-full transition-[height,opacity,background-color] duration-75 ease-out',
+              'rounded-full transition-colors duration-100',
               size === 'sm' ? 'w-1.5' : 'w-2.5',
               speaking || clamped > 0.06
                 ? 'bg-[#FFFFFF]'
@@ -48,7 +48,7 @@ export function FiveDotsVisualizer({
                 : 'bg-[#52525B]'
             )}
             style={{
-              height: `${Math.round(activeHeight)}px`,
+              height: `${activeHeight.toFixed(1)}px`,
               opacity: speaking || clamped > 0.06 ? 0.85 + clamped * 0.15 : active ? 0.75 : 0.45,
             }}
           />
