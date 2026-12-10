@@ -2,7 +2,18 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
-import { Database, Mic, MicOff, RotateCcw, Send, Table2, Volume2, VolumeX } from 'lucide-react';
+import {
+  Database,
+  Lock,
+  LockOpen,
+  Mic,
+  MicOff,
+  RotateCcw,
+  Send,
+  Table2,
+  Volume2,
+  VolumeX,
+} from 'lucide-react';
 import { Room, RoomEvent, Track, type RemoteTrack } from 'livekit-client';
 import { useApp } from '@/context/app-context';
 import { generateAssistantReply, logClientEvent } from '@/services/ai-service';
@@ -21,14 +32,24 @@ const SUGGESTED_PROMPTS = [
 
 const PROCESSING_STEPS = ['Listening...', 'Querying database...', 'Preparing visual results...'];
 
+interface PendingApprovalState {
+  source: 'livekit' | 'http';
+  approvalId?: string;
+  messageId?: string;
+  sql: string;
+  previewResults?: QueryResultSet | null;
+}
+
 export default function VoiceAssistantPage() {
   const {
     activeDatabase,
     activeSchemaTables,
+    refreshActiveSchema,
     conversations,
     setConversations,
     voiceSettings,
     securitySettings,
+    updateSecuritySettings,
     pushToast,
   } = useApp();
 
@@ -46,7 +67,7 @@ export default function VoiceAssistantPage() {
   const [aiCaption, setAiCaption] = useState('');
   const [processingPhase, setProcessingPhase] = useState(PROCESSING_STEPS[0]);
   const [audioOutputEnabled, setAudioOutputEnabled] = useState(true);
-  const [pendingMutationMsg, setPendingMutationMsg] = useState<AssistantMessage | null>(null);
+  const [pendingApproval, setPendingApproval] = useState<PendingApprovalState | null>(null);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
@@ -70,12 +91,14 @@ export default function VoiceAssistantPage() {
   const pendingLivekitResultsRef = useRef<QueryResultSet | null>(null);
   const activeConvIdRef = useRef(activeConvId);
 
+  const effectiveReadOnly = securitySettings.readOnlyMode || Boolean(activeDatabase?.readOnly);
+
   const activeConversation = useMemo(
     () => conversations.find((c) => c.id === activeConvId) ?? conversations[0],
     [conversations, activeConvId]
   );
 
-  // Filter out any legacy voice-only chat items so ONLY visual data results & typed text appear
+  // Only show visual data cards & typed text messages on the right panel
   const visibleItems = useMemo(() => {
     const list = activeConversation?.messages ?? [];
     return list.filter((m) => {
@@ -107,6 +130,38 @@ export default function VoiceAssistantPage() {
       el.muted = !audioOutputEnabled;
     });
   }, [audioOutputEnabled]);
+
+  const handleToggleReadOnly = async () => {
+    const nextReadOnly = !securitySettings.readOnlyMode;
+    updateSecuritySettings({ readOnlyMode: nextReadOnly });
+    logClientEvent('READ_ONLY_TOGGLED', { readOnly: nextReadOnly });
+
+    if (livekitRoomRef.current) {
+      try {
+        const payload = new TextEncoder().encode(
+          JSON.stringify({
+            type: 'set_config',
+            readOnly: nextReadOnly || Boolean(activeDatabase?.readOnly),
+            connectionUrl: activeDatabase?.connectionUrl ?? '',
+          })
+        );
+        await livekitRoomRef.current.localParticipant.publishData(payload, {
+          reliable: true,
+          topic: 'voicedb.commands',
+        });
+      } catch {
+        // ignore transient data channel publish errors
+      }
+    }
+
+    pushToast({
+      title: nextReadOnly ? 'Read-Only Mode Enabled' : 'Read + Write Enabled',
+      description: nextReadOnly
+        ? 'Only SELECT queries are permitted.'
+        : 'AI can create & update tables. Deletions require your approval.',
+      variant: nextReadOnly ? 'info' : 'warning',
+    });
+  };
 
   const clearTurnTimers = useCallback(() => {
     timersRef.current.forEach(clearTimeout);
@@ -269,7 +324,6 @@ export default function VoiceAssistantPage() {
       const cleaned = rawPrompt.trim();
       if (!cleaned) return;
 
-      // Only display user prompt on the right panel if sent as typed text!
       if (mode === 'text') {
         appendVisibleItem({
           id: createId('usr'),
@@ -280,7 +334,6 @@ export default function VoiceAssistantPage() {
         });
       }
 
-      // Forward typed text into LiveKit Room if currently connected
       if (livekitRoomRef.current && mode === 'text') {
         try {
           const payload = new TextEncoder().encode(
@@ -320,23 +373,29 @@ export default function VoiceAssistantPage() {
       const reply = await generateAssistantReply(cleaned, mode, {
         database: activeDatabase,
         schemaTables: activeSchemaTables,
-        readOnly: securitySettings.readOnlyMode || activeDatabase?.readOnly,
+        readOnly: effectiveReadOnly,
       });
       clearTimeout(pTimer);
 
-      // Display on right panel ONLY if typed text OR if the response contains visualizable data/SQL/error
-      const shouldDisplayCard =
-        mode === 'text' ||
-        Boolean(
-          reply.hasVisualData ||
-            reply.results ||
-            reply.sql ||
-            reply.errorMessage ||
-            reply.sqlStatus === 'pending_confirmation'
-        );
-
-      if (shouldDisplayCard) {
+      // If AI prepared a destructive delete/drop, open the Delete Approval dialog with preview!
+      if (reply.sqlStatus === 'pending_confirmation' && reply.sql) {
         appendVisibleItem(reply);
+        setPendingApproval({
+          source: 'http',
+          messageId: reply.id,
+          sql: reply.sql,
+          previewResults: reply.previewResults ?? null,
+        });
+      } else {
+        const shouldDisplayCard =
+          mode === 'text' ||
+          Boolean(reply.hasVisualData || reply.results || reply.sql || reply.errorMessage);
+        if (shouldDisplayCard) {
+          appendVisibleItem(reply);
+        }
+        if (reply.sql && /\b(CREATE|ALTER|DROP)\b/i.test(reply.sql)) {
+          refreshActiveSchema();
+        }
       }
 
       if (sessionActiveRef.current) {
@@ -350,7 +409,8 @@ export default function VoiceAssistantPage() {
       activeSchemaTables,
       appendVisibleItem,
       clearTurnTimers,
-      securitySettings.readOnlyMode,
+      effectiveReadOnly,
+      refreshActiveSchema,
       speakResponseInRealTime,
     ]
   );
@@ -496,7 +556,7 @@ export default function VoiceAssistantPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           connectionUrl: activeDatabase?.connectionUrl ?? '',
-          readOnly: securitySettings.readOnlyMode || activeDatabase?.readOnly,
+          readOnly: effectiveReadOnly,
         }),
       });
       const data = (await res.json()) as {
@@ -540,6 +600,8 @@ export default function VoiceAssistantPage() {
             role?: 'user' | 'assistant';
             sql?: string;
             results?: QueryResultSet;
+            previewResults?: QueryResultSet | null;
+            approvalId?: string;
             reason?: string;
           };
 
@@ -555,8 +617,18 @@ export default function VoiceAssistantPage() {
               setOrbState('listening');
               setAiCaption('');
             }
+          } else if (ev.type === 'delete_approval_required' && ev.approvalId && ev.sql) {
+            setPendingApproval({
+              source: 'livekit',
+              approvalId: ev.approvalId,
+              sql: ev.sql,
+              previewResults: ev.previewResults ?? null,
+            });
           } else if (ev.type === 'sql_generated' && ev.sql) {
             pendingLivekitSqlRef.current = ev.sql;
+            if (/\b(CREATE|ALTER|DROP)\b/i.test(ev.sql)) {
+              refreshActiveSchema();
+            }
           } else if (ev.type === 'query_results' && ev.results) {
             pendingLivekitResultsRef.current = ev.results;
             if (ev.sql) pendingLivekitSqlRef.current = ev.sql;
@@ -573,7 +645,6 @@ export default function VoiceAssistantPage() {
             });
           } else if (ev.type === 'conversation_message' && ev.text && ev.role) {
             if (ev.role === 'user') {
-              // Spoken user transcripts stay in the Voice Orb & log file — NOT displayed in right panel!
               setLiveTranscript('');
               return;
             }
@@ -583,7 +654,6 @@ export default function VoiceAssistantPage() {
               pendingLivekitResultsRef.current || pendingLivekitSqlRef.current
             );
 
-            // Only show assistant card on right panel if there is visual data / SQL to display!
             if (hasVisualPayload) {
               appendVisibleItem({
                 id: createId('msg'),
@@ -618,7 +688,7 @@ export default function VoiceAssistantPage() {
       logClientEvent('VOICE_SESSION_STARTED', { mode: 'livekit', room: room.name });
       pushToast({
         title: 'LiveKit Voice Connected',
-        description: 'Deepgram + Cartesia + gpt-4o-mini active.',
+        description: effectiveReadOnly ? 'Read-Only Mode active.' : 'Read + Write Mode active.',
         variant: 'success',
       });
       return true;
@@ -633,8 +703,9 @@ export default function VoiceAssistantPage() {
     activeDatabase,
     appendVisibleItem,
     audioOutputEnabled,
+    effectiveReadOnly,
     pushToast,
-    securitySettings.readOnlyMode,
+    refreshActiveSchema,
     stopLiveSession,
   ]);
 
@@ -680,34 +751,100 @@ export default function VoiceAssistantPage() {
     setActiveConvId(session.id);
   };
 
-  const handleConfirmMutation = async () => {
-    if (!pendingMutationMsg?.sql) return;
-    const res = await executeDatabaseSql({
-      sql: pendingMutationMsg.sql,
-      database: activeDatabase,
-      readOnly: securitySettings.readOnlyMode || activeDatabase?.readOnly,
-    });
-    const msgId = pendingMutationMsg.id;
-    setPendingMutationMsg(null);
+  const handleApproveDelete = async () => {
+    if (!pendingApproval) return;
+    const approval = pendingApproval;
+    setPendingApproval(null);
 
-    if (res.error) {
-      pushToast({ title: 'Update blocked', description: res.error, variant: 'error' });
+    if (approval.source === 'livekit' && livekitRoomRef.current && approval.approvalId) {
+      const payload = new TextEncoder().encode(
+        JSON.stringify({
+          type: 'delete_approval_response',
+          approvalId: approval.approvalId,
+          approved: true,
+        })
+      );
+      await livekitRoomRef.current.localParticipant.publishData(payload, {
+        reliable: true,
+        topic: 'voicedb.commands',
+      });
+      pushToast({ title: 'Deletion approved', variant: 'info' });
       return;
     }
 
-    setConversations((prev) =>
-      prev.map((c) =>
-        c.id === activeConversation?.id
-          ? {
-              ...c,
-              messages: c.messages.map((m) =>
-                m.id === msgId ? { ...m, sqlStatus: 'executed', results: res.result } : m
-              ),
-            }
-          : c
-      )
-    );
-    pushToast({ title: 'Records updated', variant: 'success' });
+    const res = await executeDatabaseSql({
+      sql: approval.sql,
+      database: activeDatabase,
+      readOnly: effectiveReadOnly,
+    });
+
+    if (res.error) {
+      pushToast({ title: 'Deletion blocked', description: res.error, variant: 'error' });
+      return;
+    }
+
+    if (approval.messageId) {
+      setConversations((prev) =>
+        prev.map((c) =>
+          c.id === activeConversation?.id
+            ? {
+                ...c,
+                messages: c.messages.map((m) =>
+                  m.id === approval.messageId
+                    ? {
+                        ...m,
+                        content: 'Deletion confirmed and completed.',
+                        sqlStatus: 'executed',
+                        results: res.result,
+                      }
+                    : m
+                ),
+              }
+            : c
+        )
+      );
+    }
+    if (/\bDROP\b/i.test(approval.sql)) {
+      refreshActiveSchema();
+    }
+    pushToast({ title: 'Deleted successfully', variant: 'success' });
+  };
+
+  const handleCancelDelete = async () => {
+    if (!pendingApproval) return;
+    const approval = pendingApproval;
+    setPendingApproval(null);
+
+    if (approval.source === 'livekit' && livekitRoomRef.current && approval.approvalId) {
+      const payload = new TextEncoder().encode(
+        JSON.stringify({
+          type: 'delete_approval_response',
+          approvalId: approval.approvalId,
+          approved: false,
+        })
+      );
+      await livekitRoomRef.current.localParticipant.publishData(payload, {
+        reliable: true,
+        topic: 'voicedb.commands',
+      });
+    } else if (approval.messageId) {
+      setConversations((prev) =>
+        prev.map((c) =>
+          c.id === activeConversation?.id
+            ? {
+                ...c,
+                messages: c.messages.map((m) =>
+                  m.id === approval.messageId
+                    ? { ...m, content: 'Deletion cancelled. No records were changed.', sqlStatus: 'none' }
+                    : m
+                ),
+              }
+            : c
+        )
+      );
+    }
+
+    pushToast({ title: 'Deletion cancelled', variant: 'info' });
   };
 
   const handleExportMessage = (msg: AssistantMessage) => {
@@ -725,35 +862,65 @@ export default function VoiceAssistantPage() {
     <div className="flex flex-col lg:flex-row lg:h-[calc(100vh-3.5rem)] lg:overflow-hidden bg-[#090B10]">
       {/* LEFT PANEL: Fixed Hands-Free Voice AI Agent */}
       <section className="flex shrink-0 flex-col justify-between border-b lg:border-b-0 lg:border-r border-[#242C3A] bg-[#0D1017]/60 p-5 lg:w-[340px] xl:w-[360px]">
-        <div className="flex items-center justify-between">
-          <button
-            type="button"
-            onClick={handleClearResults}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-[#242C3A] bg-[#121722] px-3 py-1.5 text-xs font-medium text-[#F5F7FA] hover:border-[#344054]"
-          >
-            <RotateCcw className="h-3.5 w-3.5 text-[#8B7CFF]" />
-            Clear results
-          </button>
+        <div className="space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={handleClearResults}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#242C3A] bg-[#121722] px-2.5 py-1.5 text-xs font-medium text-[#F5F7FA] hover:border-[#344054]"
+            >
+              <RotateCcw className="h-3.5 w-3.5 text-[#8B7CFF]" />
+              Clear
+            </button>
 
-          <button
-            type="button"
-            onClick={() => {
-              const next = !audioOutputEnabled;
-              setAudioOutputEnabled(next);
-              if (!next && typeof window !== 'undefined' && 'speechSynthesis' in window) {
-                window.speechSynthesis.cancel();
-              }
-            }}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-[#242C3A] bg-[#121722] px-2.5 py-1.5 text-xs text-[#929BAB] hover:text-[#F5F7FA]"
-            title="Toggle spoken replies"
-          >
-            {audioOutputEnabled ? (
-              <Volume2 className="h-3.5 w-3.5 text-[#32C48D]" />
-            ) : (
-              <VolumeX className="h-3.5 w-3.5" />
-            )}
-            <span>{audioOutputEnabled ? 'Sound On' : 'Muted'}</span>
-          </button>
+            <div className="flex items-center gap-1.5">
+              {/* Read-Only Toggle Button */}
+              <button
+                type="button"
+                role="switch"
+                aria-checked={securitySettings.readOnlyMode}
+                onClick={handleToggleReadOnly}
+                title={
+                  securitySettings.readOnlyMode
+                    ? 'Read-Only ON (Click to allow creating & updating)'
+                    : 'Read + Write ON (Deletions ask approval)'
+                }
+                className={cn(
+                  'inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors',
+                  securitySettings.readOnlyMode
+                    ? 'border-[#32C48D]/40 bg-[#32C48D]/12 text-[#32C48D]'
+                    : 'border-[#F5B84B]/40 bg-[#F5B84B]/12 text-[#F5B84B]'
+                )}
+              >
+                {securitySettings.readOnlyMode ? (
+                  <Lock className="h-3.5 w-3.5" />
+                ) : (
+                  <LockOpen className="h-3.5 w-3.5" />
+                )}
+                <span>{securitySettings.readOnlyMode ? 'Read-Only' : 'Read + Write'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  const next = !audioOutputEnabled;
+                  setAudioOutputEnabled(next);
+                  if (!next && typeof window !== 'undefined' && 'speechSynthesis' in window) {
+                    window.speechSynthesis.cancel();
+                  }
+                }}
+                className="inline-flex items-center justify-center rounded-lg border border-[#242C3A] bg-[#121722] p-1.5 text-[#929BAB] hover:text-[#F5F7FA]"
+                title={audioOutputEnabled ? 'Sound On' : 'Muted'}
+                aria-label="Toggle spoken audio"
+              >
+                {audioOutputEnabled ? (
+                  <Volume2 className="h-4 w-4 text-[#32C48D]" />
+                ) : (
+                  <VolumeX className="h-4 w-4" />
+                )}
+              </button>
+            </div>
+          </div>
         </div>
 
         {/* Fixed Real-Time Voice Orb */}
@@ -822,7 +989,14 @@ export default function VoiceAssistantPage() {
                 <ChatMessage
                   key={msg.id}
                   message={msg}
-                  onConfirmMutation={(m) => setPendingMutationMsg(m)}
+                  onConfirmMutation={(m) =>
+                    setPendingApproval({
+                      source: 'http',
+                      messageId: m.id,
+                      sql: m.sql ?? '',
+                      previewResults: m.previewResults ?? null,
+                    })
+                  }
                   onExportMessage={handleExportMessage}
                 />
               ))
@@ -874,14 +1048,15 @@ export default function VoiceAssistantPage() {
       </section>
 
       <ConfirmationDialog
-        open={Boolean(pendingMutationMsg)}
-        title="Confirm Record Update"
-        description="Please review this change before applying it to your database."
-        sqlPreview={pendingMutationMsg?.sql}
-        confirmLabel="Apply update"
+        open={Boolean(pendingApproval)}
+        title="Approve Database Deletion"
+        description="Review the statement and affected records below before deleting from your PostgreSQL database."
+        sqlPreview={pendingApproval?.sql}
+        previewResults={pendingApproval?.previewResults}
+        confirmLabel="Approve & Delete"
         destructive
-        onConfirm={handleConfirmMutation}
-        onCancel={() => setPendingMutationMsg(null)}
+        onConfirm={handleApproveDelete}
+        onCancel={handleCancelDelete}
       />
     </div>
   );

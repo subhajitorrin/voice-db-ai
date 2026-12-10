@@ -9,7 +9,7 @@ export async function generateAssistantReply(
     schemaTables?: TableSchema[];
     readOnly?: boolean;
   }
-): Promise<AssistantMessage & { hasVisualData?: boolean }> {
+): Promise<AssistantMessage & { hasVisualData?: boolean; previewResults?: QueryResultSet }> {
   const timestamp = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   const id = createId('msg');
 
@@ -23,7 +23,7 @@ export async function generateAssistantReply(
       connectionUrl: options?.database?.connectionUrl,
       useEnvDefault: options?.database?.useEnvDefault,
       sslMode: options?.database?.sslMode,
-      readOnly: options?.readOnly ?? false,
+      readOnly: options?.readOnly ?? true,
       schemaTables: options?.schemaTables ?? [],
     }),
   });
@@ -35,6 +35,7 @@ export async function generateAssistantReply(
     sqlStatus?: AssistantMessage['sqlStatus'];
     queryType?: AssistantMessage['queryType'];
     results?: QueryResultSet;
+    previewResults?: QueryResultSet;
     hasVisualData?: boolean;
     error?: string;
   };
@@ -63,6 +64,7 @@ export async function generateAssistantReply(
     sqlStatus: data.sqlStatus ?? 'none',
     queryType: data.queryType ?? 'read',
     results: data.results,
+    previewResults: data.previewResults,
     hasVisualData: Boolean(data.hasVisualData || data.results || data.sql),
   };
 }

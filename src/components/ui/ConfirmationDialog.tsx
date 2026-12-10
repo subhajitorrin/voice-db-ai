@@ -3,12 +3,15 @@
 import React from 'react';
 import { ShieldAlert, X } from 'lucide-react';
 import { AnimatePresence, motion } from 'framer-motion';
+import type { QueryResultSet } from '@/types';
+import { QueryResultsTable } from '@/components/ui/QueryResultsTable';
 
 export function ConfirmationDialog({
   open,
   title,
   description,
   sqlPreview,
+  previewResults,
   confirmLabel = 'Confirm execution',
   destructive = false,
   onConfirm,
@@ -18,6 +21,7 @@ export function ConfirmationDialog({
   title: string;
   description: string;
   sqlPreview?: string;
+  previewResults?: QueryResultSet | null;
   confirmLabel?: string;
   destructive?: boolean;
   onConfirm: () => void;
@@ -39,7 +43,7 @@ export function ConfirmationDialog({
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.97, y: 8 }}
             transition={{ duration: 0.16 }}
-            className="relative z-10 w-full max-w-lg rounded-xl border border-[#242C3A] bg-[#121722] p-6 shadow-2xl"
+            className="relative z-10 max-h-[88vh] w-full max-w-2xl overflow-y-auto rounded-xl border border-[#242C3A] bg-[#121722] p-6 shadow-2xl"
           >
             <div className="flex items-start justify-between gap-4">
               <div className="flex items-start gap-3">
@@ -70,6 +74,20 @@ export function ConfirmationDialog({
               <pre className="mt-4 overflow-x-auto rounded-lg border border-[#242C3A] bg-[#090B10] p-3 font-mono text-xs text-[#F5F7FA]">
                 {sqlPreview}
               </pre>
+            )}
+
+            {previewResults && previewResults.rows.length > 0 && (
+              <div className="mt-4 space-y-2">
+                <p className="text-xs font-medium text-[#F06B75]">
+                  Records to be deleted ({previewResults.rowCount} found):
+                </p>
+                <QueryResultsTable
+                  result={previewResults}
+                  compact
+                  pageSize={5}
+                  showExports={false}
+                />
+              </div>
             )}
 
             <div className="mt-6 flex items-center justify-end gap-2.5">

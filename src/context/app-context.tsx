@@ -25,7 +25,7 @@ const STORAGE_KEYS = {
   activeDbId: 'voicedb.activeDbId.v2',
   conversations: 'voicedb.sessions.v2',
   voiceSettings: 'voicedb.voiceSettings.v2',
-  securitySettings: 'voicedb.securitySettings.v2',
+  securitySettings: 'voicedb.securitySettings.v3',
 };
 
 interface AppContextValue {
@@ -77,7 +77,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   });
 
   const [securitySettings, setSecuritySettings] = useState<SecuritySettings>({
-    readOnlyMode: false,
+    readOnlyMode: true,
     requireMutationConfirmation: true,
     maskSensitiveColumns: true,
     sessionTimeoutMinutes: 60,

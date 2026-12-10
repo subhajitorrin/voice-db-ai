@@ -33,10 +33,11 @@ class VoiceDBAssistant(Agent):
         self._room = room
         self.connection_url = connection_url
         self.read_only = read_only
+        self.pending_approvals: dict[str, asyncio.Future[bool]] = {}
 
     @function_tool()
     async def query_database(self, context: RunContext, question: str) -> str:
-        """Query the user's connected PostgreSQL database using natural language."""
+        """Read, create, update, or delete in the user's connected PostgreSQL database."""
         write_agent_log(
             "AGENT_FUNCTION_CALL",
             {"function": "query_database", "question": question, "readOnly": self.read_only},
@@ -48,12 +49,38 @@ class VoiceDBAssistant(Agent):
         async def emit(event_type: str, payload: dict[str, Any]) -> None:
             await publish_ui_event(self._room, event_type, payload)
 
-        await emit("agent_state", {"state": "processing", "phase": "Querying PostgreSQL..."})
+        async def request_delete_approval(
+            approval_id: str,
+            sql: str,
+            preview_results: dict[str, Any] | None,
+        ) -> bool:
+            loop = asyncio.get_running_loop()
+            fut: asyncio.Future[bool] = loop.create_future()
+            self.pending_approvals[approval_id] = fut
+
+            await emit(
+                "delete_approval_required",
+                {
+                    "approvalId": approval_id,
+                    "sql": sql,
+                    "previewResults": preview_results,
+                },
+            )
+            try:
+                return await asyncio.wait_for(fut, timeout=90.0)
+            except asyncio.TimeoutError:
+                write_agent_log("DELETE_APPROVAL_TIMEOUT", {"approvalId": approval_id})
+                return False
+            finally:
+                self.pending_approvals.pop(approval_id, None)
+
+        await emit("agent_state", {"state": "processing", "phase": "Working on your request..."})
         return await run_sql_question(
             question,
             self.connection_url,
             read_only=self.read_only,
             emit_event=emit,
+            request_delete_approval=request_delete_approval,
         )
 
 
@@ -195,11 +222,17 @@ async def entrypoint(ctx: JobContext) -> None:
                 "SESSION_CONFIG_UPDATED",
                 {"hasDatabaseUrl": bool(assistant.connection_url), "readOnly": assistant.read_only},
             )
+        elif msg.get("type") == "delete_approval_response":
+            approval_id = str(msg.get("approvalId", ""))
+            approved = bool(msg.get("approved", False))
+            fut = assistant.pending_approvals.get(approval_id)
+            if fut and not fut.done():
+                fut.set_result(approved)
 
     await session.start(room=ctx.room, agent=assistant)
 
     await session.generate_reply(
-        instructions="Greet the user briefly in one friendly sentence and let them know you are ready to answer questions about their PostgreSQL database."
+        instructions="Greet the user briefly in one friendly sentence and let them know you are ready to help with their PostgreSQL database."
     )
 
 

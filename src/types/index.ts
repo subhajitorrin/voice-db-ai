@@ -133,6 +133,7 @@ export interface AssistantMessage {
   sqlStatus?: 'executed' | 'pending_confirmation' | 'error' | 'none';
   queryType?: QueryType;
   results?: QueryResultSet;
+  previewResults?: QueryResultSet;
   chart?: AssistantChartConfig;
   insightNote?: string;
   errorMessage?: string;
