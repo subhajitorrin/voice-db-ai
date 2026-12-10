@@ -72,10 +72,10 @@ export default function VoiceAssistantPage() {
       if (m.role === 'user') return m.inputMode === 'text';
       return Boolean(
         m.inputMode === 'text' ||
-          m.results ||
-          m.sql ||
-          m.errorMessage ||
-          m.sqlStatus === 'pending_confirmation'
+        m.results ||
+        m.sql ||
+        m.errorMessage ||
+        m.sqlStatus === 'pending_confirmation'
       );
     });
   }, [activeConversation?.messages]);
@@ -171,90 +171,48 @@ export default function VoiceAssistantPage() {
         </div>
 
         {/* Fixed 5-Dots Voice Visualizer & Simple Toggle */}
-        <VoiceOrb
-          sessionActive={sessionActive}
-          state={orbState}
-          durationSec={durationSec}
-          responseLatencyMs={responseLatencyMs}
-          agentBands={agentBands}
-          onToggleSession={toggleVoiceSession}
-          micMuted={micMuted}
-          onToggleMicMute={toggleMicMute}
-          muted={!audioOutputEnabled}
-          onToggleMute={() => setAudioOutputEnabled(!audioOutputEnabled)}
-        />
-
-        {/* Quick Prompts */}
-        <div className="space-y-2">
-          <p className="text-[11px] font-medium text-[#A1A1AA]">Quick questions</p>
-          <div className="flex flex-col gap-1.5">
-            {SUGGESTED_PROMPTS.map((prompt) => (
-              <button
-                key={prompt}
-                type="button"
-                onClick={() => handleTurnSubmit(prompt, 'text')}
-                className="rounded-lg border border-[#262626] bg-[#111111] px-3 py-2 text-left text-xs text-[#E4E4E7] hover:border-[#333333] hover:bg-[#171717] hover:text-[#FFFFFF] transition-colors"
-              >
-                {prompt}
-              </button>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* RIGHT PANEL: Scrollable Chat & Live Database Workflow + Fixed Composer */}
-      <section className="flex min-w-0 flex-1 flex-col bg-[#000000] lg:overflow-hidden">
-        <div className="flex-1 overflow-y-auto px-4 py-5 sm:px-6">
-          <div className="mx-auto max-w-4xl">
-            <ResultsPanel
-              messages={visibleItems}
-              activeDatabase={activeDatabase}
-              schemaTables={activeSchemaTables}
-              liveActivity={liveActivity}
-              sessionActive={sessionActive}
-              onExportMessage={handleExportMessage}
-            />
-          </div>
+        <div className="flex flex-1 items-center justify-center">
+          <VoiceOrb
+            sessionActive={sessionActive}
+            state={orbState}
+            durationSec={durationSec}
+            responseLatencyMs={responseLatencyMs}
+            agentBands={agentBands}
+            onToggleSession={toggleVoiceSession}
+            micMuted={micMuted}
+            onToggleMicMute={toggleMicMute}
+            muted={!audioOutputEnabled}
+            onToggleMute={() => setAudioOutputEnabled(!audioOutputEnabled)}
+            className="w-full"
+          />
         </div>
 
-        <div className="shrink-0 border-t border-[#262626] bg-[#0A0A0A] px-4 py-3 sm:px-6">
+        {/* Chat Input Box */}
+        <div className="pt-2">
           <form
             onSubmit={onSubmitText}
-            className="mx-auto flex max-w-4xl items-center gap-2 rounded-xl border border-[#262626] bg-[#111111] p-1.5 shadow-[0_2px_12px_rgba(9,41,14,0.035)] focus-within:border-[#333333] transition-shadow"
+            className="flex items-center gap-1.5 rounded-lg border border-[#262626] bg-[#111111] p-1 focus-within:border-[#333333] transition-shadow"
           >
             <input
               value={textInput}
               onChange={(e) => setTextInput(e.target.value)}
-              placeholder="Type a question to your database..."
-              className="flex-1 bg-transparent px-3 py-1.5 text-sm text-[#FFFFFF] placeholder-[#71717A] focus:outline-none"
+              placeholder="Type a question..."
+              className="min-w-0 flex-1 bg-transparent px-2.5 py-1 text-xs text-[#FFFFFF] placeholder-[#71717A] focus:outline-none"
             />
-
-            <button
-              type="button"
-              onClick={toggleVoiceSession}
-              className={cn(
-                'flex h-9 w-9 items-center justify-center rounded-lg transition-colors',
-                sessionActive
-                  ? 'bg-[#D03839] text-white hover:bg-[#B82D2E]'
-                  : 'bg-[#171717] text-[#FFFFFF] hover:bg-[#262626]'
-              )}
-              aria-label={sessionActive ? 'Turn voice off' : 'Turn voice on'}
-              title={sessionActive ? 'Turn voice off' : 'Turn voice on'}
-            >
-              {sessionActive ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
-            </button>
 
             <button
               type="submit"
               disabled={!textInput.trim()}
-              className="flex h-9 items-center gap-1.5 rounded-lg bg-[#1A5F3D] px-4 text-xs font-medium text-white hover:bg-[#23784F] active:bg-[#164029] disabled:opacity-40 transition-colors"
+              className="flex h-8 items-center gap-1 rounded-md bg-[#1A5F3D] px-3 text-xs font-medium text-white hover:bg-[#23784F] active:bg-[#164029] disabled:opacity-40 transition-colors"
             >
               <Send className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">Ask</span>
             </button>
           </form>
         </div>
       </section>
+
+      {/* RIGHT PANEL: Blank Black Background */}
+      <section className="hidden lg:block flex-1 bg-[#000000]" />
 
       <ConfirmationDialog
         open={Boolean(pendingApproval)}
