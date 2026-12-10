@@ -62,6 +62,8 @@ export default function VoiceAssistantPage() {
 
   const [textInput, setTextInput] = useState('');
   const [rightView, setRightView] = useState<'schema' | 'data'>('schema');
+  const [dataPage, setDataPage] = useState(1);
+  const pageSize = 15;
 
   const activeConversation = useMemo(
     () => conversations.find((c) => c.id === activeConvId) ?? conversations[0],
@@ -110,6 +112,7 @@ export default function VoiceAssistantPage() {
   React.useEffect(() => {
     if (latestResultMsg?.id) {
       setRightView('data');
+      setDataPage(1);
     }
   }, [latestResultMsg?.id]);
 
@@ -244,15 +247,17 @@ export default function VoiceAssistantPage() {
       <section className="relative hidden lg:flex flex-1 flex-col bg-[#000000] overflow-hidden">
         {latestResultMsg && (
           <div className="absolute right-4 top-4 z-20 flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => handleExportMessage(latestResultMsg)}
-              className="inline-flex items-center gap-1.5 rounded-full border border-[#262626] bg-[#111111]/90 px-3 py-1.5 text-[11px] font-medium text-[#E4E4E7] hover:bg-[#171717] hover:text-[#FFFFFF] backdrop-blur transition-colors cursor-pointer"
-              title="Export results to CSV"
-            >
-              <Download className="h-3.5 w-3.5 text-[#67B98B]" />
-              <span>Export CSV</span>
-            </button>
+            {rightView === 'data' && (
+              <button
+                type="button"
+                onClick={() => handleExportMessage(latestResultMsg)}
+                className="inline-flex items-center gap-1.5 rounded-full border border-[#262626] bg-[#111111]/90 px-3 py-1.5 text-[11px] font-medium text-[#E4E4E7] hover:bg-[#171717] hover:text-[#FFFFFF] backdrop-blur transition-colors cursor-pointer"
+                title="Export results to CSV"
+              >
+                <Download className="h-3.5 w-3.5 text-[#67B98B]" />
+                <span>Export CSV</span>
+              </button>
+            )}
             <div className="inline-flex items-center rounded-full border border-[#262626] bg-[#111111]/90 p-0.5 text-[11px] backdrop-blur">
               <button
                 type="button"
@@ -283,49 +288,83 @@ export default function VoiceAssistantPage() {
         )}
 
         {rightView === 'data' && latestResultMsg?.results ? (
-          <div className="flex h-full flex-col overflow-hidden p-5 pt-14">
-            {latestResultMsg.sql && (
-              <div className="mb-3 rounded-xl border border-[#262626] bg-[#0A0A0A] px-3.5 py-2 font-mono text-xs text-[#A1A1AA] overflow-x-auto">
-                {latestResultMsg.sql}
-              </div>
-            )}
-            <div className="flex-1 overflow-auto rounded-xl border border-[#262626] bg-[#0A0A0A]">
-              <table className="w-full border-collapse text-left text-xs">
-                <thead className="sticky top-0 bg-[#111111] text-[#A1A1AA]">
-                  <tr>
-                    {latestResultMsg.results.columns.map((col) => (
-                      <th
-                        key={col.name}
-                        className="border-b border-[#262626] px-3.5 py-2.5 font-medium whitespace-nowrap"
+          (() => {
+            const totalRows = latestResultMsg.results.rows.length;
+            const totalPages = Math.max(1, Math.ceil(totalRows / pageSize));
+            const safePage = Math.min(dataPage, totalPages);
+            const startIdx = (safePage - 1) * pageSize;
+            const pageRows = latestResultMsg.results.rows.slice(startIdx, startIdx + pageSize);
+
+            return (
+              <div className="flex h-full flex-col overflow-hidden p-5 pt-14">
+                <div className="flex-1 overflow-auto rounded-xl border border-[#262626] bg-[#0A0A0A]">
+                  <table className="w-full border-collapse text-left text-xs">
+                    <thead className="sticky top-0 bg-[#111111] text-[#A1A1AA]">
+                      <tr>
+                        {latestResultMsg.results.columns.map((col) => (
+                          <th
+                            key={col.name}
+                            className="border-b border-[#262626] px-3.5 py-2.5 font-medium whitespace-nowrap"
+                          >
+                            {col.name}
+                          </th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#1A1A1A] text-[#E4E4E7]">
+                      {pageRows.map((row, idx) => (
+                        <tr key={startIdx + idx} className="hover:bg-[#111111]/70">
+                          {latestResultMsg.results!.columns.map((col) => {
+                            const val = row[col.name];
+                            return (
+                              <td key={col.name} className="px-3.5 py-2 whitespace-nowrap max-w-[280px] truncate">
+                                {val === null || val === undefined ? (
+                                  <span className="text-[#52525B]">NULL</span>
+                                ) : typeof val === 'object' ? (
+                                  JSON.stringify(val)
+                                ) : (
+                                  String(val)
+                                )}
+                              </td>
+                            );
+                          })}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+
+                {totalPages > 1 && (
+                  <div className="mt-3 flex items-center justify-between text-xs text-[#A1A1AA]">
+                    <span>
+                      Showing {startIdx + 1}–{Math.min(startIdx + pageSize, totalRows)} of {totalRows}
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setDataPage((p) => Math.max(1, p - 1))}
+                        disabled={safePage <= 1}
+                        className="rounded-lg border border-[#262626] bg-[#111111] px-3 py-1 text-[#E4E4E7] hover:bg-[#171717] disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
                       >
-                        {col.name}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#1A1A1A] text-[#E4E4E7]">
-                  {latestResultMsg.results.rows.map((row, idx) => (
-                    <tr key={idx} className="hover:bg-[#111111]/70">
-                      {latestResultMsg.results!.columns.map((col) => {
-                        const val = row[col.name];
-                        return (
-                          <td key={col.name} className="px-3.5 py-2 whitespace-nowrap max-w-[280px] truncate">
-                            {val === null || val === undefined ? (
-                              <span className="text-[#52525B]">NULL</span>
-                            ) : typeof val === 'object' ? (
-                              JSON.stringify(val)
-                            ) : (
-                              String(val)
-                            )}
-                          </td>
-                        );
-                      })}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
+                        Previous
+                      </button>
+                      <span className="font-mono text-[11px]">
+                        Page {safePage} of {totalPages}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setDataPage((p) => Math.min(totalPages, p + 1))}
+                        disabled={safePage >= totalPages}
+                        className="rounded-lg border border-[#262626] bg-[#111111] px-3 py-1 text-[#E4E4E7] hover:bg-[#171717] disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
+                      >
+                        Next
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            );
+          })()
         ) : (
           <SchemaVisualizer
             tables={activeSchemaTables}

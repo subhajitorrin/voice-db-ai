@@ -30,7 +30,8 @@ ACK_PHRASES: tuple[str, ...] = (
 
 WAIT_PHRASES: tuple[str, ...] = (
     "Almost there...",
-    "Just a sec, still running...",
+    "Just a sec, getting the data...",
+    "Pulling that up for you...",
     "Hmm, almost done...",
     "One more second...",
     "Still on it, hang on...",

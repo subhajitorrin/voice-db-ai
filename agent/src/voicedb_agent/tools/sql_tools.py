@@ -183,6 +183,13 @@ def build_sql_tools(
         if emit_event:
             await emit_event("sql_generated", {"sql": exec_sql})
 
+        # Append RETURNING * to INSERT/UPDATE without RETURNING so the UI shows actual rows
+        if (
+            re.match(r"^\s*(?:INSERT|UPDATE)\b", exec_sql, re.IGNORECASE)
+            and not re.search(r"\bRETURNING\b", exec_sql, re.IGNORECASE)
+        ):
+            exec_sql = exec_sql.rstrip().rstrip(";") + " RETURNING *;"
+
         try:
             result = await execute_pg_query(
                 connection_url,
