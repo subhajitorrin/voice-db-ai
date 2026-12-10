@@ -1,7 +1,7 @@
 'use client';
 
-import React from 'react';
-import { Mic, MicOff, Volume2, VolumeX } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { Loader2, Mic, MicOff, Volume2, VolumeX } from 'lucide-react';
 import type { VoiceOrbState } from '@/types';
 import type { FiveBands } from '@/context/voice-context';
 import { cn, formatTimerSeconds } from '@/lib/utils';
@@ -33,6 +33,17 @@ export function VoiceOrb({
   className?: string;
 }) {
   const isSpeaking = state === 'speaking';
+  const [hasGreeted, setHasGreeted] = useState(false);
+
+  useEffect(() => {
+    if (!sessionActive) {
+      setHasGreeted(false);
+    } else if (state === 'speaking' || state === 'listening') {
+      setHasGreeted(true);
+    }
+  }, [sessionActive, state]);
+
+  const isInitializing = sessionActive && !hasGreeted && state === 'processing';
 
   return (
     <div className={cn('flex flex-col items-center justify-center py-6 text-center space-y-6', className)}>
@@ -43,20 +54,30 @@ export function VoiceOrb({
             'h-2 w-2 rounded-full',
             !sessionActive
               ? 'bg-[#52525B]'
+              : isInitializing
+              ? 'bg-[#F4AE29] animate-pulse'
               : isSpeaking
               ? 'bg-[#FFFFFF] animate-pulse'
               : 'bg-[#23784F] animate-pulse'
           )}
         />
-        <span>{sessionActive ? `Julia · ${formatTimerSeconds(durationSec)}` : 'Julia · Off'}</span>
+        <span>
+          {!sessionActive
+            ? 'Julia · Off'
+            : isInitializing
+            ? 'Julia · Initializing...'
+            : `Julia · ${formatTimerSeconds(durationSec)}`}
+        </span>
       </div>
 
-      {/* 5-Dots Audio-Reactive Visualizer */}
+      {/* 7-Dots Audio-Reactive Visualizer */}
       <div className="flex h-24 w-full items-center justify-center rounded-2xl border border-[#262626] bg-[#111111] px-6">
         <FiveDotsVisualizer
           bands={agentBands}
           active={sessionActive}
           speaking={isSpeaking}
+          initializing={isInitializing}
+          dotCount={7}
           size="md"
         />
       </div>
@@ -66,15 +87,28 @@ export function VoiceOrb({
         <button
           type="button"
           onClick={onToggleSession}
-          aria-label={sessionActive ? 'End voice session' : 'Start voice session'}
+          aria-label={
+            isInitializing
+              ? 'Initializing voice session'
+              : sessionActive
+              ? 'End voice session'
+              : 'Start voice session'
+          }
           className={cn(
             'inline-flex items-center gap-2 rounded-full border px-5 py-2.5 text-xs font-medium transition-colors cursor-pointer',
-            sessionActive
+            isInitializing
+              ? 'border-[#262626] bg-[#171717] text-[#A1A1AA] hover:bg-[#262626]'
+              : sessionActive
               ? 'border-[#D03839]/50 bg-[#D03839]/20 text-[#FFFFFF] hover:bg-[#D03839]/30'
               : 'border-[#262626] bg-[#171717] text-[#FFFFFF] hover:bg-[#262626]'
           )}
         >
-          {sessionActive ? (
+          {isInitializing ? (
+            <>
+              <Loader2 className="h-4 w-4 animate-spin text-[#A1A1AA]" />
+              <span>Initializing...</span>
+            </>
+          ) : sessionActive ? (
             <>
               <MicOff className="h-4 w-4 text-[#D03839]" />
               <span>End</span>

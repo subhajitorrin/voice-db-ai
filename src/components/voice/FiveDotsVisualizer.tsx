@@ -8,12 +8,16 @@ export function FiveDotsVisualizer({
   bands,
   active,
   speaking,
+  initializing = false,
+  dotCount = 5,
   size = 'md',
   className,
 }: {
   bands: FiveBands;
   active: boolean;
   speaking: boolean;
+  initializing?: boolean;
+  dotCount?: 5 | 7;
   size?: 'sm' | 'md';
   className?: string;
 }) {
@@ -22,14 +26,29 @@ export function FiveDotsVisualizer({
   const gap = size === 'sm' ? 'gap-1.5' : 'gap-2.5';
   const containerH = size === 'sm' ? 'h-8' : 'h-16';
 
+  const displayBands =
+    dotCount === 7
+      ? [
+          bands[0],
+          (bands[0] + bands[1]) / 2,
+          bands[1],
+          bands[2],
+          bands[3],
+          (bands[3] + bands[4]) / 2,
+          bands[4],
+        ]
+      : bands;
+
   return (
     <div
       className={cn('flex items-center justify-center', gap, containerH, className)}
       aria-label="AI voice visualizer"
     >
-      {bands.map((amp, idx) => {
+      {displayBands.map((amp, idx) => {
         const clamped = Math.max(0, Math.min(1, amp));
-        const activeHeight = speaking || clamped > 0.04
+        const activeHeight = initializing
+          ? baseSize
+          : speaking || clamped > 0.04
           ? baseSize + clamped * maxExtra
           : active
           ? baseSize + 2
@@ -39,9 +58,11 @@ export function FiveDotsVisualizer({
           <span
             key={idx}
             className={cn(
-              'rounded-full transition-colors duration-100',
+              'rounded-full will-change-[height,transform] transition-[height,opacity,background-color] duration-150 ease-out',
               size === 'sm' ? 'w-1.5' : 'w-2.5',
-              speaking || clamped > 0.06
+              initializing
+                ? 'bg-[#A1A1AA] animate-[voice-dot-wave_1.2s_cubic-bezier(0.45,0.05,0.55,0.95)_infinite]'
+                : speaking || clamped > 0.06
                 ? 'bg-[#FFFFFF]'
                 : active
                 ? 'bg-[#A1A1AA]'
@@ -49,7 +70,14 @@ export function FiveDotsVisualizer({
             )}
             style={{
               height: `${activeHeight.toFixed(1)}px`,
-              opacity: speaking || clamped > 0.06 ? 0.85 + clamped * 0.15 : active ? 0.75 : 0.45,
+              opacity: initializing
+                ? 0.85
+                : speaking || clamped > 0.06
+                ? 0.85 + clamped * 0.15
+                : active
+                ? 0.75
+                : 0.45,
+              animationDelay: initializing ? `${idx * 90}ms` : undefined,
             }}
           />
         );

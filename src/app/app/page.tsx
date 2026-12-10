@@ -167,7 +167,7 @@ export default function VoiceAssistantPage() {
       {/* LEFT PANEL: Fixed Hands-Free Voice AI Agent */}
       <section className="flex shrink-0 flex-col justify-between border-b lg:border-b-0 lg:border-r border-[#262626] bg-[#0A0A0A] p-5 lg:w-[340px] xl:w-[360px]">
         <div className="space-y-3">
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex items-start justify-between gap-2">
             <button
               type="button"
               onClick={handleClearResults}
@@ -204,17 +204,23 @@ export default function VoiceAssistantPage() {
                 <span>{securitySettings.readOnlyMode ? 'Read-Only' : 'Read + Write'}</span>
               </button>
 
-              {sessionActive && responseLatencyMs !== null && (
-                <span
-                  title="Last response latency"
-                  className="inline-flex items-center rounded-full border border-[#23784F]/50 bg-[#23784F]/15 px-2.5 py-0.5 text-[10px] font-mono text-[#67B98B]"
-                >
-                  Latency:{' '}
-                  {responseLatencyMs >= 1000
+              <span
+                title="Last response latency"
+                aria-hidden={!(sessionActive && orbState === 'speaking' && responseLatencyMs !== null)}
+                className={cn(
+                  'inline-flex items-center rounded-full border border-[#23784F]/50 bg-[#23784F]/15 px-2.5 py-0.5 text-[10px] font-mono text-[#67B98B] transition-opacity duration-150',
+                  sessionActive && orbState === 'speaking' && responseLatencyMs !== null
+                    ? 'opacity-100'
+                    : 'opacity-0 pointer-events-none'
+                )}
+              >
+                Latency:{' '}
+                {responseLatencyMs !== null
+                  ? responseLatencyMs >= 1000
                     ? `${(responseLatencyMs / 1000).toFixed(1)}s`
-                    : `${responseLatencyMs}ms`}
-                </span>
-              )}
+                    : `${responseLatencyMs}ms`
+                  : '0ms'}
+              </span>
             </div>
           </div>
         </div>

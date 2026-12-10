@@ -1,82 +1,77 @@
-# VoiceDB — Complete From-Scratch Test & Demo Script (Empty DB)
+# VoiceDB — Real-World Sales & High-Scale Stress Test (Empty DB)
 
-Start with a **completely empty PostgreSQL database** and read these simple voice commands out loud to test every feature, edge case, and high-load scenario.
-
----
-
-## Step 1: Connect & Check Empty DB
-1. Paste your empty PostgreSQL URL and click **Connect & Launch**.
-2. Check the **Schema** panel on the right → it should show *"No schema loaded"* or 0 tables.
-3. Click **Start** (voice button) and say:
-   > *"What tables do I have in my database?"*
-   - **Expected:** Julia says there are no tables yet.
+Start with an **empty PostgreSQL database** and read these commands out loud to test real-world **Sales / E-Commerce / Ops** workflows and high-scale stress tests.
 
 ---
 
-## Step 2: Test Read-Only Protection (Before Switching)
-4. Keep **Read-Only** ON and say:
-   > *"Create a students table with id, name, and email."*
-   - **Expected:** Blocked safely. Julia explains Read-Only mode is enabled.
+## Phase 1: Setup & Schema (Empty DB → Linked Sales Tables)
+1. Connect your empty PostgreSQL URL and click **Start**.
+2. Toggle **Read-Only** → **Read + Write** (green).
+3. Say:
+   > *"Create a customers table with id, name, email, country, and signup_date."*
+4. Say:
+   > *"Create a products table with id, name, category, price, and stock."*
+5. Say:
+   > *"Create an orders table with id, customer_id linked to customers, product_id linked to products, quantity, total_amount, status, and created_at."*
+   - **Check:** All 3 tables appear in the **Schema Visualizer** with green foreign-key arrows.
 
 ---
 
-## Step 3: Enable Read + Write & Create Linked Tables
-5. Click **Read-Only** → it turns green (**Read + Write**).
+## Phase 2: High-Scale Data Generation (Stress Test)
 6. Say:
-   > *"Create a subjects table with id, name, and credits."*
+   > *"Add 10 realistic products across Electronics, Clothing, and Home."*
+   - **Check:** **Data** tab opens **immediately** with all 10 inserted rows (`RETURNING *`).
 7. Say:
-   > *"Create a students table with id, name, email, and subject_id linked to the subjects table."*
-   - **Expected:** Both tables appear in the **Schema Visualizer** on the right with a green arrow connecting `students` → `subjects`.
-
----
-
-## Step 4: Insert & Update Data (Live Table + `RETURNING *`)
+   > *"Add 30 random customers from USA, UK, India, and Germany."*
+   - **Check:** Pagination (`Page 1 of 2`) appears cleanly.
 8. Say:
-   > *"Add 5 subjects: Math, Physics, Chemistry, Biology, and History with 4 credits each."*
-   - **Expected:** The **Data** tab opens **immediately** (before Julia finishes speaking) showing all 5 inserted rows.
-9. Say:
-   > *"Update the credits of Math to 5."*
-   - **Expected:** Data tab updates immediately showing Math with `credits = 5`.
+   > *"Add 50 random orders linking those customers and products with statuses like paid, pending, and refunded."*
+   - **Check:** High-volume insert completes without timeout; Julia summarizes concisely.
 
 ---
 
-## Step 5: High-Load & Scalability Test (Pagination + Top-3 Voice Summary)
-10. Say:
-    > *"Add 25 random students linked to different subjects."*
-    - **Expected:** All 25 rows insert cleanly in one batch.
-11. Say:
-    > *"Show me all students."*
-    - **Expected:**
-      - **Data** tab shows **Page 1 of 2** (15 rows per page) with **Previous / Next** buttons.
-      - Julia **only reads the top 3** students out loud and says *"and 22 more"* (never reads all 25).
-      - Green **Latency** badge appears below **Read + Write**.
+## Phase 3: Real-World Business & Sales Questions
+9. **Revenue Summary:**
+   > *"What is the total revenue from paid orders?"*
+10. **Top Customers (Multi-table JOIN):**
+    > *"Show me the top 5 customers who spent the most money."*
+    - **Check:** Data tab updates immediately; Julia only speaks the top 3 + *"and 2 more"*.
+11. **Inventory Alert:**
+    > *"Which products have stock less than 20?"*
+12. **Country Breakdown:**
+    > *"How many orders and total sales do we have by country?"*
+13. **Pending Orders:**
+    > *"Show me all pending orders."*
 
 ---
 
-## Step 6: Mic Mute, Audio Mute & Tab Switching
-12. Click **Schema** while viewing **Data** → verify it stays on **Schema** (no glitch).
-13. Click **Mic Mute** (red) and speak → Julia ignores you. Unmute to continue.
-14. Click **Agent Audio Mute** (speaker icon) → Julia's voice is muted while the UI still updates. Unmute.
+## Phase 4: Live Updates & Ops Workflows
+14. **Price / Stock Update:**
+    > *"Increase the stock of all Electronics products by 15."*
+    - **Check:** Data tab immediately shows the updated product rows.
+15. **Order Status Update:**
+    > *"Mark all pending orders over 200 dollars as paid."*
 
 ---
 
-## Step 7: CSV Export (Button + Voice)
-15. Switch to **Data** tab → **Export CSV** button appears. Click it to download `.csv`.
-16. Say:
-    > *"Download this result as a CSV file."*
-    - **Expected:** Browser automatically downloads the `.csv` file.
+## Phase 5: Controls, Export & Stress Checks
+16. **Tab Stability:** Switch to **Schema** while viewing **Data** → stays on **Schema** (no glitch).
+17. **Latency Check:** Verify the green **Latency** badge updates after each response.
+18. **Mic & Audio Mute:** Mute mic, speak (ignored), unmute; mute speaker, ask a question (UI updates silently), unmute.
+19. **CSV Export (Button + Voice):**
+    - Click **Export CSV** on the **Data** tab.
+    - Say: *"Download the top customers report as a CSV file."*
 
 ---
 
-## Step 8: Destructive Actions & Linked Table (FK) Approval
-17. Say:
-    > *"Delete the student with id 1."*
-    - **Expected:** Approval popup appears. Click **Cancel** → nothing is deleted.
-18. Say:
-    > *"Delete the subjects table."*
-    - **Expected:** Approval popup warns about the linked `students` table (`CASCADE`). Click **Approve & Delete** → deletes cleanly with no timeout or race condition.
-
----
-
-## Step 9: Clean End
-19. Click **End** (red button) → session closes cleanly (`Julia · Off`).
+## Phase 6: Safety & Linked-Table (FK) Stress Test
+20. **Read-Only Guardrail:** Switch back to **Read-Only** and say:
+    > *"Delete all refunded orders."*
+    - **Check:** Blocked safely.
+21. **Human Approval (Cancel):** Switch to **Read + Write** and say:
+    > *"Delete all refunded orders."*
+    - **Check:** Approval modal appears with preview rows. Click **Cancel** → nothing deleted.
+22. **Linked-Table Cascade Delete:** Say:
+    > *"Delete the products table."*
+    - **Check:** Approval modal warns about the linked `orders` table (`CASCADE`). Click **Approve & Delete** → deletes cleanly with zero race-condition timeouts.
+23. Click **End** (red button) → session closes cleanly.

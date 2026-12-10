@@ -133,15 +133,21 @@ export function SchemaVisualizer({
     return { nodes: builtNodes, edges: builtEdges };
   }, [tables]);
 
+  const isConnected = Boolean(databaseName);
+
   if (!tables.length) {
     return (
       <div className="flex h-full w-full flex-col items-center justify-center bg-[#000000] text-center px-6">
         <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-[#262626] bg-[#111111] mb-3">
           <Database className="h-5 w-5 text-[#71717A]" />
         </div>
-        <p className="text-sm font-medium text-[#E4E4E7]">No schema loaded</p>
+        <p className="text-sm font-medium text-[#E4E4E7]">
+          {isConnected ? 'No tables present in the database' : 'No schema loaded'}
+        </p>
         <p className="mt-1 text-xs text-[#71717A]">
-          Connect a PostgreSQL database to visualize tables and relationships.
+          {isConnected
+            ? 'Create a table in your PostgreSQL database to visualize its schema and relationships.'
+            : 'Connect a PostgreSQL database to visualize tables and relationships.'}
         </p>
       </div>
     );

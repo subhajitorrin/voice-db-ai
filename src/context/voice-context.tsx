@@ -133,11 +133,12 @@ export function VoiceProvider({ children }: { children: React.ReactNode }) {
 
     let cancelled = false;
     const freqData = new Uint8Array(64);
+    const smoothed: FiveBands = [0, 0, 0, 0, 0];
     const bandRanges: [number, number][] = [
-      [1, 4],
-      [4, 9],
-      [9, 16],
-      [16, 28],
+      [2, 5],
+      [5, 10],
+      [10, 17],
+      [17, 28],
       [28, 48],
     ];
 
@@ -147,14 +148,16 @@ export function VoiceProvider({ children }: { children: React.ReactNode }) {
 
       if (analyser) {
         analyser.getByteFrequencyData(freqData);
-        const next = bandRanges.map(([start, end]) => {
+        const next = bandRanges.map(([start, end], idx) => {
           let sum = 0;
           for (let i = start; i < end; i += 1) {
             sum += freqData[i] ?? 0;
           }
           const avg = sum / Math.max(1, end - start) / 255;
-          const gated = avg < 0.02 ? 0 : avg;
-          return Math.min(1, Math.pow(gated * 1.65, 0.8));
+          const gated = avg < 0.04 ? 0 : (avg - 0.04) / 0.96;
+          const target = Math.min(1, Math.pow(gated * 1.35, 0.9));
+          smoothed[idx] = smoothed[idx] + (target - smoothed[idx]) * 0.35;
+          return smoothed[idx];
         }) as FiveBands;
         setAgentBands(next);
       } else if (orbStateRef.current === 'speaking') {

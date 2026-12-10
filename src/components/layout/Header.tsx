@@ -34,12 +34,18 @@ export function Header({ onOpenMobileNav }: { onOpenMobileNav: () => void }) {
       </div>
 
       <div className="inline-flex items-center gap-2 rounded-full border border-[#262626] bg-[#111111] px-3 py-1 text-xs font-medium text-[#E4E4E7] shadow-card">
-        <span
-          className={`h-2 w-2 rounded-full ${
-            activeDatabase ? 'bg-[#23784F]' : 'bg-[#F4AE29]'
-          }`}
-        />
-        <span>{activeDatabase ? activeDatabase.name : 'Not connected'}</span>
+        {activeDatabase ? (
+          <>
+            <span className="text-[#A1A1AA]">Database connected</span>
+            <span className="h-2 w-2 rounded-full bg-[#23784F]" />
+            <span>{activeDatabase.name}</span>
+          </>
+        ) : (
+          <>
+            <span className="h-2 w-2 rounded-full bg-[#F4AE29]" />
+            <span>Not connected</span>
+          </>
+        )}
       </div>
     </header>
   );
