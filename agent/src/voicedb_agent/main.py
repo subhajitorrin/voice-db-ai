@@ -49,6 +49,7 @@ class VoiceDBAssistant(Agent):
         self.connection_url = connection_url
         self.read_only = read_only
         self.pending_approvals: dict[str, asyncio.Future[bool]] = {}
+        self._approval_lock = asyncio.Lock()
         self._filler_cache = filler_cache
         self._speech_cooldown = SpeechCooldown(min_interval_sec=3.2)
 
@@ -75,25 +76,26 @@ class VoiceDBAssistant(Agent):
             sql: str,
             preview_results: dict[str, Any] | None,
         ) -> bool:
-            loop = asyncio.get_running_loop()
-            fut: asyncio.Future[bool] = loop.create_future()
-            self.pending_approvals[approval_id] = fut
+            async with self._approval_lock:
+                loop = asyncio.get_running_loop()
+                fut: asyncio.Future[bool] = loop.create_future()
+                self.pending_approvals[approval_id] = fut
 
-            await emit(
-                "delete_approval_required",
-                {
-                    "approvalId": approval_id,
-                    "sql": sql,
-                    "previewResults": preview_results,
-                },
-            )
-            try:
-                return await asyncio.wait_for(fut, timeout=90.0)
-            except asyncio.TimeoutError:
-                write_agent_log("DELETE_APPROVAL_TIMEOUT", {"approvalId": approval_id})
-                return False
-            finally:
-                self.pending_approvals.pop(approval_id, None)
+                await emit(
+                    "delete_approval_required",
+                    {
+                        "approvalId": approval_id,
+                        "sql": sql,
+                        "previewResults": preview_results,
+                    },
+                )
+                try:
+                    return await asyncio.wait_for(fut, timeout=90.0)
+                except asyncio.TimeoutError:
+                    write_agent_log("DELETE_APPROVAL_TIMEOUT", {"approvalId": approval_id})
+                    return False
+                finally:
+                    self.pending_approvals.pop(approval_id, None)
 
         def _filler_source(step: int) -> Any:
             min_gap = 2.5 if step == 0 else 4.5

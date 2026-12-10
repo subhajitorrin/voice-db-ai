@@ -1,11 +1,17 @@
 import json
+import re
 from typing import Any, Awaitable, Callable
 import uuid
 from langchain_core.tools import tool
 from voicedb_agent.config import settings
 from voicedb_agent.db.guardrails import validate_sql_ast
 from voicedb_agent.db.postgres import execute_pg_query
-from voicedb_agent.db.schema import get_table_fields, list_tables
+from voicedb_agent.db.schema import (
+    get_dependent_tables,
+    get_table_fields,
+    invalidate_schema_cache,
+    list_tables,
+)
 from voicedb_agent.telemetry.logger import write_agent_log
 
 
@@ -91,6 +97,7 @@ def build_sql_tools(
             return json.dumps({"ok": False, "error": validation.reason})
 
         # Destructive operation (DELETE / DROP / TRUNCATE) -> preview & require human approval
+        exec_sql = validation.normalized_sql
         if validation.is_destructive:
             preview_results: dict[str, Any] | None = None
             if validation.preview_sql:
@@ -106,12 +113,39 @@ def build_sql_tools(
                         {"previewSql": validation.preview_sql, "error": str(exc)},
                     )
 
+            # Check for foreign-key dependent tables on DROP TABLE / TRUNCATE
+            drop_match = re.match(
+                r"^\s*(?:DROP\s+TABLE(?:\s+IF\s+EXISTS)?|TRUNCATE(?:\s+TABLE)?)\s+([a-zA-Z0-9_.\"]+)",
+                exec_sql,
+                re.IGNORECASE,
+            )
+            approval_sql = exec_sql
+            if drop_match:
+                target_table = drop_match.group(1)
+                try:
+                    dependents = await get_dependent_tables(connection_url, target_table)
+                except Exception:
+                    dependents = []
+                if dependents and not re.search(r"\bCASCADE\b", exec_sql, re.IGNORECASE):
+                    exec_sql = exec_sql.rstrip().rstrip(";") + " CASCADE;"
+                    approval_sql = (
+                        f"{exec_sql} /* Also affects linked tables: {', '.join(dependents)} */"
+                    )
+                    if preview_results is None:
+                        preview_results = {
+                            "columns": [{"name": "linked_dependent_table", "type": "text"}],
+                            "rows": [{"linked_dependent_table": t} for t in dependents],
+                            "rowCount": len(dependents),
+                            "executionTimeMs": 1,
+                            "truncated": False,
+                        }
+
             approval_id = f"del-{uuid.uuid4().hex[:8]}"
             write_agent_log(
                 "DELETE_APPROVAL_REQUESTED",
                 {
                     "approvalId": approval_id,
-                    "sql": validation.normalized_sql,
+                    "sql": approval_sql,
                     "previewRowCount": (preview_results or {}).get("rowCount", 0),
                 },
             )
@@ -126,7 +160,7 @@ def build_sql_tools(
 
             approved = await request_delete_approval(
                 approval_id,
-                validation.normalized_sql,
+                approval_sql,
                 preview_results,
             )
             if not approved:
@@ -147,14 +181,16 @@ def build_sql_tools(
             )
 
         if emit_event:
-            await emit_event("sql_generated", {"sql": validation.normalized_sql})
+            await emit_event("sql_generated", {"sql": exec_sql})
 
         try:
             result = await execute_pg_query(
                 connection_url,
-                validation.normalized_sql,
+                exec_sql,
                 read_only=read_only,
             )
+            if validation.is_mutation:
+                invalidate_schema_cache(connection_url)
         except Exception as exc:
             write_agent_log(
                 "TOOL_CALL_ERROR",

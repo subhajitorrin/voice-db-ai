@@ -102,3 +102,31 @@ async def get_table_fields(connection_url: str, table_names: list[str]) -> list[
     result = list(grouped.values())
     _fields_cache[cache_key] = (now, result)
     return result
+
+
+def invalidate_schema_cache(connection_url: str) -> None:
+    """Clear cached table and field metadata for a connection after DDL changes."""
+    _tables_cache.pop(connection_url, None)
+    for key in [k for k in _fields_cache if k[0] == connection_url]:
+        _fields_cache.pop(key, None)
+
+
+async def get_dependent_tables(connection_url: str, table_name: str) -> list[str]:
+    """Return tables that have foreign-key constraints referencing `table_name`."""
+    clean_name = table_name.strip().strip('"').split(".")[-1].replace("'", "''")
+    if not clean_name:
+        return []
+
+    sql = f"""
+    SELECT DISTINCT tc.table_name
+    FROM information_schema.table_constraints tc
+    JOIN information_schema.constraint_column_usage ccu
+      ON ccu.constraint_name = tc.constraint_name
+     AND ccu.table_schema = tc.table_schema
+    WHERE tc.constraint_type = 'FOREIGN KEY'
+      AND ccu.table_name = '{clean_name}'
+      AND tc.table_name <> '{clean_name}'
+    ORDER BY tc.table_name;
+    """
+    res = await execute_pg_query(connection_url, sql, read_only=True)
+    return [row["table_name"] for row in res["rows"] if row.get("table_name")]
