@@ -52,17 +52,7 @@ export function VoiceOrb({
       </div>
 
       {/* 5-Dots Audio-Reactive Visualizer */}
-      <div className="relative flex h-24 w-full items-center justify-center rounded-2xl border border-[#262626] bg-[#111111] px-6">
-        {sessionActive && responseLatencyMs !== null && (
-          <span
-            title="Last response latency"
-            className="absolute right-2.5 top-2 rounded-full border border-[#262626] bg-[#171717] px-2 py-0.5 text-[10px] font-mono text-[#A1A1AA]"
-          >
-            {responseLatencyMs >= 1000
-              ? `${(responseLatencyMs / 1000).toFixed(1)}s`
-              : `${responseLatencyMs}ms`}
-          </span>
-        )}
+      <div className="flex h-24 w-full items-center justify-center rounded-2xl border border-[#262626] bg-[#111111] px-6">
         <FiveDotsVisualizer
           bands={agentBands}
           active={sessionActive}

@@ -128,7 +128,7 @@ export default function VoiceAssistantPage() {
               Clear
             </button>
 
-            <div className="flex items-center gap-1.5">
+            <div className="flex flex-col items-end gap-1.5">
               {/* Read-Only Toggle Button */}
               <button
                 type="button"
@@ -154,6 +154,18 @@ export default function VoiceAssistantPage() {
                 )}
                 <span>{securitySettings.readOnlyMode ? 'Read-Only' : 'Read + Write'}</span>
               </button>
+
+              {sessionActive && responseLatencyMs !== null && (
+                <span
+                  title="Last response latency"
+                  className="inline-flex items-center rounded-full border border-[#23784F]/50 bg-[#23784F]/15 px-2.5 py-0.5 text-[10px] font-mono text-[#67B98B]"
+                >
+                  Latency:{' '}
+                  {responseLatencyMs >= 1000
+                    ? `${(responseLatencyMs / 1000).toFixed(1)}s`
+                    : `${responseLatencyMs}ms`}
+                </span>
+              )}
             </div>
           </div>
         </div>
