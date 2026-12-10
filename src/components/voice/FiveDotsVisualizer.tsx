@@ -22,7 +22,7 @@ export function FiveDotsVisualizer({
   className?: string;
 }) {
   const baseSize = size === 'sm' ? 6 : 10;
-  const maxExtra = size === 'sm' ? 22 : 46;
+  const maxExtra = size === 'sm' ? 16 : 32;
   const gap = size === 'sm' ? 'gap-1.5' : 'gap-2.5';
   const containerH = size === 'sm' ? 'h-8' : 'h-16';
 
@@ -58,7 +58,7 @@ export function FiveDotsVisualizer({
           <span
             key={idx}
             className={cn(
-              'rounded-full will-change-[height,transform] transition-[height,opacity,background-color] duration-150 ease-out',
+              'rounded-full will-change-[height,transform] transition-[height,opacity,background-color] duration-[45ms] ease-out',
               size === 'sm' ? 'w-1.5' : 'w-2.5',
               initializing
                 ? 'bg-[#A1A1AA] animate-[voice-dot-wave_1.2s_cubic-bezier(0.45,0.05,0.55,0.95)_infinite]'

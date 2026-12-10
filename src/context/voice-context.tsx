@@ -154,9 +154,10 @@ export function VoiceProvider({ children }: { children: React.ReactNode }) {
             sum += freqData[i] ?? 0;
           }
           const avg = sum / Math.max(1, end - start) / 255;
-          const gated = avg < 0.04 ? 0 : (avg - 0.04) / 0.96;
-          const target = Math.min(1, Math.pow(gated * 1.35, 0.9));
-          smoothed[idx] = smoothed[idx] + (target - smoothed[idx]) * 0.35;
+          const gated = avg < 0.03 ? 0 : (avg - 0.03) / 0.97;
+          const target = Math.min(1, Math.pow(gated * 2.4, 0.75));
+          const factor = target > smoothed[idx] ? 0.9 : 0.72;
+          smoothed[idx] = smoothed[idx] + (target - smoothed[idx]) * factor;
           return smoothed[idx];
         }) as FiveBands;
         setAgentBands(next);
@@ -164,7 +165,7 @@ export function VoiceProvider({ children }: { children: React.ReactNode }) {
         // Expressive syllabic envelope for browser SpeechSynthesis fallback
         speechEnvelopeRef.current = Math.max(0.25, speechEnvelopeRef.current * 0.92);
         const base = speechEnvelopeRef.current;
-        const t = now * 0.012;
+        const t = now * 0.024;
         const next: FiveBands = [
           Math.min(1, base * (0.65 + 0.35 * Math.abs(Math.sin(t * 1.1)))),
           Math.min(1, base * (0.75 + 0.3 * Math.abs(Math.sin(t * 1.6 + 0.8)))),
@@ -720,6 +721,9 @@ export function VoiceProvider({ children }: { children: React.ReactNode }) {
                 : `Completed (${ev.results.rowCount} rows)`,
               updatedAt: Date.now(),
             });
+            if (sqlStr && /\b(CREATE|ALTER|DROP)\b/i.test(sqlStr)) {
+              refreshActiveSchema();
+            }
           } else if (ev.type === 'sql_error' || ev.type === 'mutation_blocked') {
             setLiveActivity({
               id: createId('live'),

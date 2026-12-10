@@ -128,10 +128,15 @@ export default function VoiceAssistantPage() {
 
     if (key && key !== lastSwitchedResultRef.current) {
       lastSwitchedResultRef.current = key;
-      setRightView('data');
-      setDataPage(1);
+      const activeSql = hasLive ? liveActivity?.sql : latestResultMsg?.sql;
+      if (activeSql && /^\s*(CREATE|ALTER|DROP)\b/i.test(activeSql)) {
+        setRightView('schema');
+      } else {
+        setRightView('data');
+        setDataPage(1);
+      }
     }
-  }, [latestResultMsg?.id, liveActivity?.results, liveActivity?.updatedAt]);
+  }, [latestResultMsg?.id, latestResultMsg?.sql, liveActivity?.results, liveActivity?.sql, liveActivity?.updatedAt]);
 
   React.useEffect(() => {
     const onExportCsv = () => {
