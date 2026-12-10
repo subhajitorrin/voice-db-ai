@@ -13,7 +13,13 @@ import { Room, RoomEvent, Track, type RemoteTrack } from 'livekit-client';
 import { useApp } from '@/context/app-context';
 import { generateAssistantReply, logClientEvent } from '@/services/ai-service';
 import { executeDatabaseSql } from '@/services/database-service';
-import type { AssistantMessage, QueryResultSet, VoiceOrbState } from '@/types';
+import type {
+  AssistantMessage,
+  LiveWorkspaceActivity,
+  QueryResultSet,
+  VoiceOrbState,
+} from '@/types';
+import { parseSqlForLiveView } from '@/lib/sql-preview-parser';
 import { createId } from '@/lib/utils';
 
 export type FiveBands = [number, number, number, number, number];
@@ -37,6 +43,8 @@ interface VoiceContextValue {
   setAudioOutputEnabled: React.Dispatch<React.SetStateAction<boolean>>;
   pendingApproval: PendingApprovalState | null;
   setPendingApproval: React.Dispatch<React.SetStateAction<PendingApprovalState | null>>;
+  liveActivity: LiveWorkspaceActivity | null;
+  setLiveActivity: React.Dispatch<React.SetStateAction<LiveWorkspaceActivity | null>>;
   activeConvId: string;
   setActiveConvId: React.Dispatch<React.SetStateAction<string>>;
   toggleVoiceSession: () => void;
@@ -70,6 +78,7 @@ export function VoiceProvider({ children }: { children: React.ReactNode }) {
   const [agentBands, setAgentBands] = useState<FiveBands>(ZERO_BANDS);
   const [audioOutputEnabled, setAudioOutputEnabled] = useState(true);
   const [pendingApproval, setPendingApproval] = useState<PendingApprovalState | null>(null);
+  const [liveActivity, setLiveActivity] = useState<LiveWorkspaceActivity | null>(null);
 
   const sessionActiveRef = useRef(false);
   const orbStateRef = useRef<VoiceOrbState>('idle');
@@ -357,12 +366,37 @@ export function VoiceProvider({ children }: { children: React.ReactNode }) {
 
       transcriptRef.current = '';
       setOrbState('processing');
+      setLiveActivity({
+        id: createId('live'),
+        phase: 'thinking',
+        action: 'OTHER',
+        message: 'Analyzing your request...',
+        updatedAt: Date.now(),
+      });
 
       const reply = await generateAssistantReply(cleaned, mode, {
         database: activeDatabase,
         schemaTables: activeSchemaTables,
         readOnly: effectiveReadOnly,
       });
+
+      if (reply.sql || reply.results || reply.errorMessage) {
+        const parsed = parseSqlForLiveView(reply.sql);
+        setLiveActivity({
+          id: createId('live'),
+          phase: reply.errorMessage ? 'error' : 'completed',
+          action: parsed.action,
+          tableName: parsed.tableName,
+          sql: reply.sql,
+          results: reply.results ?? null,
+          message: reply.errorMessage
+            ? reply.errorMessage
+            : parsed.tableName
+              ? `Updated live view for ${parsed.tableName}`
+              : 'Task completed',
+          updatedAt: Date.now(),
+        });
+      }
 
       if (reply.sqlStatus === 'pending_confirmation' && reply.sql) {
         appendVisibleItem(reply);
@@ -598,9 +632,23 @@ export function VoiceProvider({ children }: { children: React.ReactNode }) {
           };
 
           if (ev.type === 'agent_state') {
-            if (ev.state === 'speaking') setOrbState('speaking');
-            else if (ev.state === 'processing') setOrbState('processing');
-            else setOrbState('listening');
+            if (ev.state === 'speaking') {
+              setOrbState('speaking');
+            } else if (ev.state === 'processing') {
+              setOrbState('processing');
+              setLiveActivity((prev) => ({
+                id: prev?.id ?? createId('live'),
+                phase: 'thinking',
+                action: prev?.action ?? 'OTHER',
+                tableName: prev?.tableName,
+                sql: prev?.sql,
+                results: prev?.results ?? null,
+                message: 'Thinking and checking your database...',
+                updatedAt: Date.now(),
+              }));
+            } else {
+              setOrbState('listening');
+            }
           } else if (ev.type === 'delete_approval_required' && ev.approvalId && ev.sql) {
             setPendingApproval({
               source: 'livekit',
@@ -610,13 +658,50 @@ export function VoiceProvider({ children }: { children: React.ReactNode }) {
             });
           } else if (ev.type === 'sql_generated' && ev.sql) {
             pendingLivekitSqlRef.current = ev.sql;
+            const parsed = parseSqlForLiveView(ev.sql);
+            setLiveActivity({
+              id: createId('live'),
+              phase: parsed.action === 'CREATE' ? 'building' : 'executing',
+              action: parsed.action,
+              tableName: parsed.tableName,
+              sql: ev.sql,
+              results: null,
+              message: parsed.tableName
+                ? `${parsed.action === 'CREATE' ? 'Building' : 'Working on'} ${parsed.tableName}...`
+                : 'Executing SQL statement...',
+              updatedAt: Date.now(),
+            });
             if (/\b(CREATE|ALTER|DROP)\b/i.test(ev.sql)) {
               refreshActiveSchema();
             }
           } else if (ev.type === 'query_results' && ev.results) {
             pendingLivekitResultsRef.current = ev.results;
             if (ev.sql) pendingLivekitSqlRef.current = ev.sql;
+            const sqlStr = ev.sql ?? pendingLivekitSqlRef.current ?? undefined;
+            const parsed = parseSqlForLiveView(sqlStr);
+            setLiveActivity({
+              id: createId('live'),
+              phase: 'completed',
+              action: parsed.action,
+              tableName: parsed.tableName,
+              sql: sqlStr,
+              results: ev.results,
+              message: parsed.tableName
+                ? `Completed ${parsed.action} on ${parsed.tableName}`
+                : `Completed (${ev.results.rowCount} rows)`,
+              updatedAt: Date.now(),
+            });
           } else if (ev.type === 'sql_error' || ev.type === 'mutation_blocked') {
+            setLiveActivity({
+              id: createId('live'),
+              phase: 'error',
+              action: parseSqlForLiveView(ev.sql).action,
+              tableName: parseSqlForLiveView(ev.sql).tableName,
+              sql: ev.sql,
+              results: null,
+              message: ev.reason ?? 'Could not execute that request.',
+              updatedAt: Date.now(),
+            });
             appendVisibleItem({
               id: createId('err'),
               role: 'assistant',
@@ -856,6 +941,8 @@ export function VoiceProvider({ children }: { children: React.ReactNode }) {
     setAudioOutputEnabled,
     pendingApproval,
     setPendingApproval,
+    liveActivity,
+    setLiveActivity,
     activeConvId,
     setActiveConvId,
     toggleVoiceSession,

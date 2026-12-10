@@ -202,3 +202,31 @@ export interface SecuritySettings {
   maskSensitiveColumns: boolean;
   sessionTimeoutMinutes: number;
 }
+
+export type LiveWorkspacePhase =
+  | 'idle'
+  | 'thinking'
+  | 'building'
+  | 'executing'
+  | 'completed'
+  | 'error';
+
+export type LiveWorkspaceAction =
+  | 'SELECT'
+  | 'CREATE'
+  | 'INSERT'
+  | 'UPDATE'
+  | 'DELETE'
+  | 'ALTER'
+  | 'OTHER';
+
+export interface LiveWorkspaceActivity {
+  id: string;
+  phase: LiveWorkspacePhase;
+  action: LiveWorkspaceAction;
+  tableName?: string;
+  sql?: string;
+  results?: QueryResultSet | null;
+  message: string;
+  updatedAt: number;
+}

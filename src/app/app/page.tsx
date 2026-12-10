@@ -21,6 +21,7 @@ import { cn, createId, downloadBlob, rowsToCSV } from '@/lib/utils';
 import { ConfirmationDialog } from '@/components/ui/ConfirmationDialog';
 import { VoiceOrb } from '@/components/voice/VoiceOrb';
 import { ChatMessage } from '@/components/voice/ChatMessage';
+import { LiveWorkspaceStage } from '@/components/voice/LiveWorkspaceStage';
 
 const SUGGESTED_PROMPTS = [
   'What tables are in my database?',
@@ -46,6 +47,8 @@ export default function VoiceAssistantPage() {
     setAudioOutputEnabled,
     pendingApproval,
     setPendingApproval,
+    liveActivity,
+    setLiveActivity,
     activeConvId,
     setActiveConvId,
     toggleVoiceSession,
@@ -93,6 +96,7 @@ export default function VoiceAssistantPage() {
     };
     setConversations([session]);
     setActiveConvId(session.id);
+    setLiveActivity(null);
   };
 
   const handleExportMessage = (msg: AssistantMessage) => {
@@ -210,7 +214,14 @@ export default function VoiceAssistantPage() {
       <section className="flex min-w-0 flex-1 flex-col bg-[#000000] lg:overflow-hidden">
         <div className="flex-1 overflow-y-auto px-4 py-6 sm:px-8">
           <div className="mx-auto max-w-3xl space-y-5">
-            {visibleItems.length === 0 ? (
+            {liveActivity && (
+              <LiveWorkspaceStage
+                activity={liveActivity}
+                databaseName={activeDatabase?.name}
+              />
+            )}
+
+            {visibleItems.length === 0 && !liveActivity ? (
               <div className="flex min-h-[52vh] flex-col items-center justify-center rounded-2xl border border-dashed border-[#333333] bg-[#111111] p-8 text-center shadow-[0_2px_12px_rgba(9,41,14,0.035)]">
                 <div className="flex h-12 w-12 items-center justify-center rounded-xl border border-[#262626] bg-[#171717] text-[#FFFFFF]">
                   {activeDatabase ? <Table2 className="h-5 w-5" /> : <Database className="h-5 w-5" />}
