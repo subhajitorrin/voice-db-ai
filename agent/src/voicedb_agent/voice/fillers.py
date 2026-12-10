@@ -14,17 +14,28 @@ from livekit.agents import tts
 logger = logging.getLogger("voicedb.fillers")
 
 ACK_PHRASES: tuple[str, ...] = (
-    "Hmm, let me check that.",
-    "Got it, one second.",
-    "Okay, looking into that now.",
-    "Sure, let me take a quick look.",
-    "Hold on, checking that for you.",
+    "Hmm, wait...",
+    "Ahh, wait a sec.",
+    "Yeah, hold on...",
+    "One sec, let me check.",
+    "Uh, let me see...",
+    "Okay, wait a second.",
+    "I'm on it, one sec.",
+    "Let me pull that up...",
+    "Sure, just a sec.",
+    "Give me a sec...",
+    "Hmm, let me check.",
+    "Got it, one sec.",
 )
 
 WAIT_PHRASES: tuple[str, ...] = (
-    "Still working on it, almost there.",
-    "Just wrapping up the database check.",
-    "Hang on a moment, finishing that up.",
+    "Almost there...",
+    "Just a sec, still running...",
+    "Hmm, almost done...",
+    "One more second...",
+    "Still on it, hang on...",
+    "Almost got it...",
+    "Just a moment...",
 )
 
 MILESTONE_PHRASES: dict[str, tuple[str, ...]] = {
