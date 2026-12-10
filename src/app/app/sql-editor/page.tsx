@@ -4,7 +4,6 @@ import React, { useCallback, useEffect, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { CheckCircle2, Loader2, Play, Sparkles, Wand2 } from 'lucide-react';
 import { useApp } from '@/context/app-context';
-import { SAMPLE_CUSTOMERS, SAMPLE_ORDERS } from '@/data/acme-commerce';
 import { executeDatabaseSql } from '@/services/database-service';
 import { explainSqlQuery } from '@/services/ai-service';
 import type { QueryResultSet } from '@/types';
@@ -22,31 +21,6 @@ const MonacoEditor = dynamic(() => import('@monaco-editor/react'), {
   ),
 });
 
-const DEFAULT_SQL = `SELECT
-    c.name,
-    SUM(o.total_amount) AS revenue
-FROM customers c
-JOIN orders o
-    ON c.id = o.customer_id
-GROUP BY c.name
-ORDER BY revenue DESC
-LIMIT 10;`;
-
-const INITIAL_SQL_RESULT: QueryResultSet = {
-  columns: [
-    { name: 'name', type: 'varchar' },
-    { name: 'country', type: 'varchar' },
-    { name: 'revenue', type: 'numeric' },
-  ],
-  rows: SAMPLE_CUSTOMERS.slice(0, 10).map((c, idx) => ({
-    name: c.name,
-    country: c.country,
-    revenue: SAMPLE_ORDERS[idx]?.total_amount ?? 24500,
-  })),
-  rowCount: 10,
-  executionTimeMs: 24,
-};
-
 export default function SqlEditorPage() {
   const {
     activeDatabase,
@@ -59,15 +33,13 @@ export default function SqlEditorPage() {
 
   const [sql, setSql] = useState(() => {
     if (pendingSqlForEditor) return pendingSqlForEditor;
-    if (!activeDatabase.isMock && activeSchemaTables[0]) {
+    if (activeSchemaTables[0]) {
       return `SELECT *\nFROM "${activeSchemaTables[0].schema}"."${activeSchemaTables[0].name}"\nLIMIT 25;`;
     }
-    return DEFAULT_SQL;
+    return 'SELECT current_database() AS database, version();';
   });
   const [running, setRunning] = useState(false);
-  const [result, setResult] = useState<QueryResultSet | null>(() =>
-    activeDatabase.isMock ? INITIAL_SQL_RESULT : null
-  );
+  const [result, setResult] = useState<QueryResultSet | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [explanation, setExplanation] = useState<string | null>(null);
   const [confirmMutationOpen, setConfirmMutationOpen] = useState(false);
@@ -90,7 +62,7 @@ export default function SqlEditorPage() {
         securitySettings.requireMutationConfirmation &&
         !forceMutation &&
         !securitySettings.readOnlyMode &&
-        !activeDatabase.readOnly
+        !activeDatabase?.readOnly
       ) {
         setRunning(false);
         setConfirmMutationOpen(true);
@@ -100,7 +72,7 @@ export default function SqlEditorPage() {
       const res = await executeDatabaseSql({
         sql,
         database: activeDatabase,
-        readOnly: securitySettings.readOnlyMode || activeDatabase.readOnly,
+        readOnly: securitySettings.readOnlyMode || activeDatabase?.readOnly,
       });
 
       setRunning(false);
@@ -257,8 +229,9 @@ export default function SqlEditorPage() {
             <QueryResultsTable result={result} pageSize={8} exportName="voicedb_sql_export" />
           ) : (
             <p className="text-xs text-[#929BAB]">
-              Click <span className="text-[#F5F7FA]">Run query</span> to execute SQL against{' '}
-              <span className="font-mono text-[#F5F7FA]">{activeDatabase.name}</span>.
+              {activeDatabase
+                ? `Click Run query to execute SQL against ${activeDatabase.name}.`
+                : 'Connect a PostgreSQL database in Connections to run SQL queries.'}
             </p>
           )}
         </div>

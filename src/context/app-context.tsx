@@ -9,11 +9,7 @@ import React, {
   useRef,
   useState,
 } from 'react';
-import {
-  ACME_SCHEMA_TABLES,
-  INITIAL_CONVERSATIONS,
-  INITIAL_DATABASES,
-} from '@/data/acme-commerce';
+import { INITIAL_CONVERSATIONS } from '@/data/acme-commerce';
 import type {
   ConversationSession,
   DatabaseConnection,
@@ -25,16 +21,16 @@ import type {
 import { createId } from '@/lib/utils';
 
 const STORAGE_KEYS = {
-  databases: 'voicedb.connections.v1',
-  activeDbId: 'voicedb.activeDbId.v1',
-  conversations: 'voicedb.sessions.v1',
-  voiceSettings: 'voicedb.voiceSettings.v1',
-  securitySettings: 'voicedb.securitySettings.v1',
+  databases: 'voicedb.connections.v2',
+  activeDbId: 'voicedb.activeDbId.v2',
+  conversations: 'voicedb.sessions.v2',
+  voiceSettings: 'voicedb.voiceSettings.v2',
+  securitySettings: 'voicedb.securitySettings.v2',
 };
 
 interface AppContextValue {
   databases: DatabaseConnection[];
-  activeDatabase: DatabaseConnection;
+  activeDatabase: DatabaseConnection | null;
   activeSchemaTables: TableSchema[];
   schemaLoading: boolean;
   refreshActiveSchema: () => Promise<void>;
@@ -62,8 +58,8 @@ interface AppContextValue {
 const AppContext = createContext<AppContextValue | null>(null);
 
 export function AppProvider({ children }: { children: React.ReactNode }) {
-  const [databases, setDatabases] = useState<DatabaseConnection[]>(INITIAL_DATABASES);
-  const [activeDatabaseId, setActiveDatabaseId] = useState<string>(INITIAL_DATABASES[0].id);
+  const [databases, setDatabases] = useState<DatabaseConnection[]>([]);
+  const [activeDatabaseId, setActiveDatabaseId] = useState<string>('');
   const [conversations, setConversations] = useState<ConversationSession[]>(INITIAL_CONVERSATIONS);
   const [pendingSqlForEditor, setPendingSqlForEditor] = useState<string | null>(null);
   const [toasts, setToasts] = useState<ToastNotification[]>([]);
@@ -90,21 +86,24 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const hydratedRef = useRef(false);
   const fetchedDbIdsRef = useRef<Set<string>>(new Set());
 
-  // Hydrate from localStorage on client mount
+  // Hydrate from localStorage, and auto-detect .env DATABASE_URL if available
   useEffect(() => {
     let active = true;
-    Promise.resolve().then(() => {
+    Promise.resolve().then(async () => {
       if (!active || typeof window === 'undefined') return;
+      let loadedDbs: DatabaseConnection[] = [];
+      let loadedActiveId = '';
+
       try {
         const savedDbs = localStorage.getItem(STORAGE_KEYS.databases);
         if (savedDbs) {
           const parsed = JSON.parse(savedDbs) as DatabaseConnection[];
-          if (Array.isArray(parsed) && parsed.length > 0) {
-            setDatabases(parsed);
+          if (Array.isArray(parsed)) {
+            loadedDbs = parsed.filter((d) => !d.isMock);
           }
         }
         const savedActiveId = localStorage.getItem(STORAGE_KEYS.activeDbId);
-        if (savedActiveId) setActiveDatabaseId(savedActiveId);
+        if (savedActiveId) loadedActiveId = savedActiveId;
 
         const savedConvs = localStorage.getItem(STORAGE_KEYS.conversations);
         if (savedConvs) {
@@ -115,32 +114,53 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         }
 
         const savedVoice = localStorage.getItem(STORAGE_KEYS.voiceSettings);
-        if (savedVoice) {
-          setVoiceSettings((prev) => ({ ...prev, ...JSON.parse(savedVoice) }));
-        }
+        if (savedVoice) setVoiceSettings((prev) => ({ ...prev, ...JSON.parse(savedVoice) }));
 
         const savedSec = localStorage.getItem(STORAGE_KEYS.securitySettings);
-        if (savedSec) {
-          setSecuritySettings((prev) => ({ ...prev, ...JSON.parse(savedSec) }));
-        }
+        if (savedSec) setSecuritySettings((prev) => ({ ...prev, ...JSON.parse(savedSec) }));
       } catch {
-        // Ignore corrupted localStorage payloads
-      } finally {
-        hydratedRef.current = true;
+        // Ignore invalid storage entries
       }
+
+      // Check server .env DATABASE_URL if not already listed
+      if (!loadedDbs.some((d) => d.id === 'env-default')) {
+        try {
+          const res = await fetch('/api/db/default');
+          const data = (await res.json()) as {
+            configured?: boolean;
+            connection?: DatabaseConnection;
+          };
+          if (active && res.ok && data.configured && data.connection) {
+            loadedDbs = [
+              { ...data.connection, useEnvDefault: true },
+              ...loadedDbs,
+            ];
+            if (!loadedActiveId) loadedActiveId = data.connection.id;
+          }
+        } catch {
+          // Ignore if offline
+        }
+      }
+
+      if (!active) return;
+      if (loadedDbs.length > 0) {
+        setDatabases(loadedDbs);
+        setActiveDatabaseId(loadedActiveId || loadedDbs[0].id);
+      }
+      hydratedRef.current = true;
     });
+
     return () => {
       active = false;
     };
   }, []);
 
-  // Persist changes to localStorage
   useEffect(() => {
     if (!hydratedRef.current || typeof window === 'undefined') return;
     try {
       localStorage.setItem(STORAGE_KEYS.databases, JSON.stringify(databases));
     } catch {
-      // ignore quota errors
+      // ignore
     }
   }, [databases]);
 
@@ -154,7 +174,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     try {
       localStorage.setItem(STORAGE_KEYS.conversations, JSON.stringify(conversations));
     } catch {
-      // ignore quota errors
+      // ignore
     }
   }, [conversations]);
 
@@ -169,25 +189,29 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, [securitySettings]);
 
   const activeDatabase = useMemo(
-    () => databases.find((d) => d.id === activeDatabaseId) ?? databases[0],
+    () => databases.find((d) => d.id === activeDatabaseId) ?? databases[0] ?? null,
     [databases, activeDatabaseId]
   );
 
-  const fetchLiveSchema = useCallback(async (db: DatabaseConnection) => {
-    if (db.isMock || !db.connectionUrl) return;
+  const fetchLiveSchema = useCallback(async (db: DatabaseConnection | null) => {
+    if (!db || (!db.connectionUrl && !db.useEnvDefault)) return;
     setSchemaLoading(true);
     try {
       const res = await fetch('/api/db/schema', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ connectionUrl: db.connectionUrl, sslMode: db.sslMode }),
+        body: JSON.stringify({
+          connectionUrl: db.connectionUrl,
+          useEnvDefault: db.useEnvDefault,
+          sslMode: db.sslMode,
+        }),
       });
       const data = (await res.json()) as { tables?: TableSchema[] };
       if (res.ok && Array.isArray(data.tables)) {
         setSchemaMap((prev) => ({ ...prev, [db.id]: data.tables! }));
       }
     } catch {
-      // Leave cached schema intact on transient network failure
+      // ignore
     } finally {
       setSchemaLoading(false);
     }
@@ -195,8 +219,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (
-      !activeDatabase.isMock &&
-      activeDatabase.connectionUrl &&
+      activeDatabase &&
+      (activeDatabase.connectionUrl || activeDatabase.useEnvDefault) &&
       !fetchedDbIdsRef.current.has(activeDatabase.id)
     ) {
       fetchedDbIdsRef.current.add(activeDatabase.id);
@@ -211,9 +235,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, [activeDatabase, fetchLiveSchema]);
 
   const activeSchemaTables = useMemo(() => {
-    if (activeDatabase.isMock || !activeDatabase.connectionUrl) {
-      return ACME_SCHEMA_TABLES;
-    }
+    if (!activeDatabase) return [];
     return schemaMap[activeDatabase.id] ?? [];
   }, [activeDatabase, schemaMap]);
 
@@ -240,9 +262,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const removeDatabase = useCallback((id: string) => {
     setDatabases((prev) => {
       const next = prev.filter((d) => d.id !== id);
-      if (next.length > 0) {
-        setActiveDatabaseId((curr) => (curr === id ? next[0].id : curr));
-      }
+      setActiveDatabaseId((curr) => (curr === id ? next[0]?.id ?? '' : curr));
       return next;
     });
   }, []);

@@ -5,6 +5,7 @@ from langgraph.prebuilt import ToolNode, tools_condition
 
 from voicedb_agent.config import settings
 from voicedb_agent.graph.state import SqlAgentState
+from voicedb_agent.telemetry.logger import write_agent_log
 from voicedb_agent.tools.sql_tools import EventEmitter, build_sql_tools
 from voicedb_agent.voice.prompts import SQL_REASONING_SYSTEM_PROMPT
 
@@ -31,6 +32,13 @@ def create_sql_graph(
     async def call_model(state: SqlAgentState):
         msgs = [SystemMessage(content=SQL_REASONING_SYSTEM_PROMPT), *state["messages"]]
         response = await llm.ainvoke(msgs)
+        write_agent_log(
+            "LANGGRAPH_LLM_STEP",
+            {
+                "content": str(response.content),
+                "toolCalls": getattr(response, "tool_calls", []),
+            },
+        )
         return {"messages": [response]}
 
     builder = StateGraph(SqlAgentState)
@@ -51,6 +59,7 @@ async def run_sql_question(
     emit_event: EventEmitter | None = None,
 ) -> str:
     """Run a natural-language database question through the LangGraph SQL agent."""
+    write_agent_log("LANGGRAPH_START", {"question": question, "readOnly": read_only})
     graph = create_sql_graph(
         connection_url,
         read_only=read_only,
@@ -58,4 +67,6 @@ async def run_sql_question(
     )
     final_state = await graph.ainvoke({"messages": [HumanMessage(content=question)]})
     last_message = final_state["messages"][-1]
-    return str(last_message.content)
+    answer = str(last_message.content)
+    write_agent_log("LANGGRAPH_COMPLETE", {"question": question, "answer": answer})
+    return answer

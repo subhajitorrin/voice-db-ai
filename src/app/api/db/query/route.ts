@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { buildPgClient } from '@/lib/pg-server';
+import { writeServerLog } from '@/lib/server-logger';
 import type { SSLMode } from '@/types';
 
 const WRITE_KEYWORDS = /^\s*(INSERT|UPDATE|DELETE|DROP|ALTER|TRUNCATE|CREATE|GRANT|REVOKE)\b/i;
@@ -29,12 +30,14 @@ export async function POST(req: Request) {
   try {
     const body = (await req.json()) as {
       connectionUrl?: string;
+      useEnvDefault?: boolean;
       sslMode?: SSLMode;
       sql?: string;
       readOnly?: boolean;
     };
 
-    const connectionUrl = body.connectionUrl?.trim();
+    const connectionUrl =
+      body.connectionUrl?.trim() || (body.useEnvDefault ? process.env.DATABASE_URL?.trim() : '');
     const sql = body.sql?.trim();
 
     if (!connectionUrl) {
@@ -58,6 +61,11 @@ export async function POST(req: Request) {
     const start = Date.now();
     const pgRes = await client.query(sql);
     const executionTimeMs = Math.max(1, Date.now() - start);
+    await writeServerLog('SQL_DIRECT_EXECUTED', {
+      sql,
+      executionTimeMs,
+      rowCount: pgRes.rows?.length ?? pgRes.rowCount ?? 0,
+    });
 
     const columns =
       pgRes.fields?.map((f) => ({

@@ -5,7 +5,6 @@ import {
   CheckCircle2,
   Database,
   Loader2,
-  Mic,
   Plus,
   RefreshCw,
   ShieldCheck,
@@ -16,6 +15,7 @@ import { useApp } from '@/context/app-context';
 import { testRealPostgresConnection } from '@/services/database-service';
 import type { DatabaseConnection, SSLMode } from '@/types';
 import { ConnectionStatus } from '@/components/ui/ConnectionStatus';
+import { EmptyState } from '@/components/ui/States';
 import { cn, createId } from '@/lib/utils';
 
 export default function ConnectionsPage() {
@@ -25,8 +25,6 @@ export default function ConnectionsPage() {
     setActiveDatabaseId,
     addDatabase,
     removeDatabase,
-    voiceSettings,
-    updateVoiceSettings,
     securitySettings,
     updateSecuritySettings,
     pushToast,
@@ -62,7 +60,6 @@ export default function ConnectionsPage() {
     }
 
     const displayName = connName.trim() || res.database || 'PostgreSQL';
-    // Clear input immediately so password is never displayed in the UI
     setConnUrl('');
     setConnName('');
 
@@ -88,14 +85,17 @@ export default function ConnectionsPage() {
 
     setTestFeedback({
       ok: true,
-      msg: `Connected to ${displayName} (${res.latencyMs}ms · ${res.tableCount} tables). Saved to browser storage.`,
+      msg: `Connected to ${displayName} (${res.latencyMs}ms · ${res.tableCount} tables). Saved in localStorage.`,
     });
     pushToast({ title: `Connected to ${displayName}`, variant: 'success' });
   };
 
   const handleRetest = async (db: DatabaseConnection) => {
-    if (db.isMock || !db.connectionUrl) {
-      pushToast({ title: 'Built-in sample database is active', variant: 'info' });
+    if (!db.connectionUrl) {
+      pushToast({
+        title: `${db.name} connected via server .env`,
+        variant: 'info',
+      });
       return;
     }
     setRetestingId(db.id);
@@ -114,7 +114,6 @@ export default function ConnectionsPage() {
 
   return (
     <div className="mx-auto max-w-4xl space-y-6 p-4 sm:p-6">
-      {/* Add Real PostgreSQL Connection */}
       <form
         onSubmit={handleAddConnection}
         className="rounded-xl border border-[#242C3A] bg-[#121722] p-5 space-y-4"
@@ -131,7 +130,7 @@ export default function ConnectionsPage() {
           <input
             value={connName}
             onChange={(e) => setConnName(e.target.value)}
-            placeholder="Label (e.g. My Postgres DB)"
+            placeholder="Label (e.g. Production DB)"
             className="rounded-lg border border-[#242C3A] bg-[#0D1017] px-3 py-2 text-xs text-[#F5F7FA] placeholder-[#6E788B] focus:border-[#8B7CFF] focus:outline-none"
           />
           <input
@@ -184,84 +183,88 @@ export default function ConnectionsPage() {
         )}
       </form>
 
-      {/* Saved Connections */}
       <div className="space-y-2.5">
         <h3 className="text-xs font-semibold uppercase tracking-wider text-[#929BAB]">
-          Saved Connections (Local Storage)
+          Connected Databases
         </h3>
-        {databases.map((db) => {
-          const isCurrent = db.id === activeDatabase.id;
-          return (
-            <div
-              key={db.id}
-              className={cn(
-                'flex flex-wrap items-center justify-between gap-3 rounded-xl border p-4 transition-colors',
-                isCurrent ? 'border-[#8B7CFF]/50 bg-[#121722]' : 'border-[#242C3A] bg-[#121722]/60'
-              )}
-            >
-              <div className="flex items-center gap-3">
-                <Database className="h-4 w-4 text-[#8B7CFF]" />
-                <div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-sm font-medium text-[#F5F7FA]">{db.name}</span>
-                    <ConnectionStatus status={db.status} latencyMs={db.latencyMs} />
-                    {isCurrent && (
-                      <span className="rounded bg-[#8B7CFF]/15 px-2 py-0.5 text-[10px] font-medium text-[#C7C0FF]">
-                        Active
-                      </span>
-                    )}
+        {databases.length === 0 ? (
+          <EmptyState
+            title="No PostgreSQL database connected"
+            description="Paste your PostgreSQL URL above to connect."
+          />
+        ) : (
+          databases.map((db) => {
+            const isCurrent = db.id === activeDatabase?.id;
+            return (
+              <div
+                key={db.id}
+                className={cn(
+                  'flex flex-wrap items-center justify-between gap-3 rounded-xl border p-4 transition-colors',
+                  isCurrent ? 'border-[#8B7CFF]/50 bg-[#121722]' : 'border-[#242C3A] bg-[#121722]/60'
+                )}
+              >
+                <div className="flex items-center gap-3">
+                  <Database className="h-4 w-4 text-[#8B7CFF]" />
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-sm font-medium text-[#F5F7FA]">{db.name}</span>
+                      <ConnectionStatus status={db.status} latencyMs={db.latencyMs} />
+                      {isCurrent && (
+                        <span className="rounded bg-[#8B7CFF]/15 px-2 py-0.5 text-[10px] font-medium text-[#C7C0FF]">
+                          Active
+                        </span>
+                      )}
+                    </div>
+                    <p className="mt-0.5 font-mono text-[11px] text-[#929BAB]">
+                      {db.host}:{db.port}/{db.database} · {db.tableCount} tables · {db.sizeLabel}
+                    </p>
                   </div>
-                  <p className="mt-0.5 font-mono text-[11px] text-[#929BAB]">
-                    {db.host}:{db.port}/{db.database} · {db.tableCount} tables · {db.sizeLabel}
-                  </p>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  {db.connectionUrl && (
+                    <button
+                      type="button"
+                      disabled={retestingId === db.id}
+                      onClick={() => handleRetest(db)}
+                      className="inline-flex items-center gap-1 rounded-lg border border-[#242C3A] bg-[#171D29] px-2.5 py-1.5 text-xs text-[#929BAB] hover:text-[#F5F7FA]"
+                    >
+                      {retestingId === db.id ? (
+                        <Loader2 className="h-3 w-3 animate-spin" />
+                      ) : (
+                        <RefreshCw className="h-3 w-3" />
+                      )}
+                      Test
+                    </button>
+                  )}
+                  {!isCurrent && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActiveDatabaseId(db.id);
+                        pushToast({ title: `Switched to ${db.name}`, variant: 'info' });
+                      }}
+                      className="rounded-lg border border-[#242C3A] bg-[#171D29] px-3 py-1.5 text-xs text-[#F5F7FA] hover:border-[#8B7CFF]/40"
+                    >
+                      Use
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => removeDatabase(db.id)}
+                    className="rounded-lg border border-[#242C3A] bg-[#171D29] p-1.5 text-[#929BAB] hover:text-[#F06B75]"
+                    aria-label="Remove database"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
                 </div>
               </div>
-
-              <div className="flex items-center gap-2">
-                {!db.isMock && (
-                  <button
-                    type="button"
-                    disabled={retestingId === db.id}
-                    onClick={() => handleRetest(db)}
-                    className="inline-flex items-center gap-1 rounded-lg border border-[#242C3A] bg-[#171D29] px-2.5 py-1.5 text-xs text-[#929BAB] hover:text-[#F5F7FA]"
-                  >
-                    {retestingId === db.id ? (
-                      <Loader2 className="h-3 w-3 animate-spin" />
-                    ) : (
-                      <RefreshCw className="h-3 w-3" />
-                    )}
-                    Test
-                  </button>
-                )}
-                {!isCurrent && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setActiveDatabaseId(db.id);
-                      pushToast({ title: `Switched to ${db.name}`, variant: 'info' });
-                    }}
-                    className="rounded-lg border border-[#242C3A] bg-[#171D29] px-3 py-1.5 text-xs text-[#F5F7FA] hover:border-[#8B7CFF]/40"
-                  >
-                    Use
-                  </button>
-                )}
-                <button
-                  type="button"
-                  disabled={databases.length <= 1}
-                  onClick={() => removeDatabase(db.id)}
-                  className="rounded-lg border border-[#242C3A] bg-[#171D29] p-1.5 text-[#929BAB] hover:text-[#F06B75] disabled:opacity-40"
-                  aria-label="Remove database"
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                </button>
-              </div>
-            </div>
-          );
-        })}
+            );
+          })
+        )}
       </div>
 
-      {/* Guardrails */}
-      <div className="rounded-xl border border-[#242C3A] bg-[#121722] divide-y divide-[#242C3A] px-5">
+      <div className="rounded-xl border border-[#242C3A] bg-[#121722] px-5">
         <div className="flex items-center justify-between py-4">
           <div className="flex items-center gap-3">
             <ShieldCheck className="h-4 w-4 text-[#32C48D]" />
@@ -288,35 +291,6 @@ export default function ConnectionsPage() {
               className={cn(
                 'block h-3.5 w-3.5 rounded-full bg-white transition-transform',
                 securitySettings.readOnlyMode ? 'translate-x-4.5' : 'translate-x-1'
-              )}
-            />
-          </button>
-        </div>
-
-        <div className="flex items-center justify-between py-4">
-          <div className="flex items-center gap-3">
-            <Mic className="h-4 w-4 text-[#8B7CFF]" />
-            <div>
-              <p className="text-xs font-medium text-[#F5F7FA]">Force Mock Voice Mode</p>
-              <p className="text-[11px] text-[#929BAB]">
-                Use simulated voice turns instead of your live microphone.
-              </p>
-            </div>
-          </div>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={voiceSettings.mockMode}
-            onClick={() => updateVoiceSettings({ mockMode: !voiceSettings.mockMode })}
-            className={cn(
-              'h-5 w-9 rounded-full transition-colors',
-              voiceSettings.mockMode ? 'bg-[#8B7CFF]' : 'bg-[#242C3A]'
-            )}
-          >
-            <span
-              className={cn(
-                'block h-3.5 w-3.5 rounded-full bg-white transition-transform',
-                voiceSettings.mockMode ? 'translate-x-4.5' : 'translate-x-1'
               )}
             />
           </button>

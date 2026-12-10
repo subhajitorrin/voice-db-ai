@@ -64,13 +64,21 @@ export function ChatMessage({
     );
   }
 
+  const isVoiceResultCard = message.inputMode === 'voice';
+
   return (
     <div className="flex items-start gap-3">
-      <div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-[#8B7CFF]/40 bg-[#8B7CFF]/15 text-[#8B7CFF]">
-        <Sparkles className="h-3.5 w-3.5" />
-      </div>
+      {!isVoiceResultCard && (
+        <div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-[#8B7CFF]/40 bg-[#8B7CFF]/15 text-[#8B7CFF]">
+          <Sparkles className="h-3.5 w-3.5" />
+        </div>
+      )}
 
-      <div className="min-w-0 flex-1 space-y-4 rounded-2xl rounded-tl-sm border border-[#242C3A] bg-[#121722] p-4 sm:p-5">
+      <div
+        className={`min-w-0 flex-1 space-y-4 rounded-2xl border border-[#242C3A] bg-[#121722] p-4 sm:p-5 ${
+          isVoiceResultCard ? '' : 'rounded-tl-sm'
+        }`}
+      >
         {/* Plain-English Summary */}
         <div className="space-y-1.5">
           <p className="text-sm leading-relaxed text-[#F5F7FA]">{message.content}</p>

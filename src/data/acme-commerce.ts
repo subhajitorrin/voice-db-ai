@@ -27,26 +27,7 @@ export const WORKSPACES: Workspace[] = [
   },
 ];
 
-export const INITIAL_DATABASES: DatabaseConnection[] = [
-  {
-    id: 'db-acme-prod',
-    name: 'Acme Commerce (Demo)',
-    host: 'sample.voicedb.local',
-    port: 5432,
-    database: 'acme_commerce_sample',
-    username: 'demo_user',
-    sslMode: 'require',
-    status: 'mock',
-    latencyMs: 18,
-    postgresVersion: 'PostgreSQL 16.4',
-    sizeLabel: '2.4 GB',
-    tableCount: 10,
-    recordCount: 128450,
-    readOnly: false,
-    isMock: true,
-    lastSyncedAt: 'Built-in sample',
-  },
-];
+export const INITIAL_DATABASES: DatabaseConnection[] = [];
 
 // Core relational sample records with consistent foreign keys
 export const SAMPLE_CATEGORIES = [
@@ -550,53 +531,12 @@ export const AI_INSIGHTS: AIInsight[] = [
 
 export const INITIAL_CONVERSATIONS: ConversationSession[] = [
   {
-    id: 'conv-top-customers',
-    title: 'Top customers this month',
-    databaseId: 'db-acme-prod',
-    updatedAt: '2 mins ago',
-    preview: 'Aarav Mehta is your top customer with ₹1,46,700 in orders.',
-    messages: [
-      {
-        id: 'm-1',
-        role: 'user',
-        content: 'Who are my top 10 customers by revenue this month?',
-        timestamp: '14:21',
-        inputMode: 'voice',
-      },
-      {
-        id: 'm-2',
-        role: 'assistant',
-        content:
-          'Aarav Mehta is your #1 customer this month with ₹1,46,700 across 4 orders, followed by Priya Nair (₹1,18,400) and Rohan Kulkarni (₹97,800).',
-        timestamp: '14:21',
-        sql: `SELECT\n    c.name,\n    c.country,\n    COUNT(o.id) AS orders,\n    SUM(o.total_amount) AS revenue\nFROM customers c\nJOIN orders o\n    ON c.id = o.customer_id\nWHERE o.status != 'cancelled'\nGROUP BY c.id, c.name, c.country\nORDER BY revenue DESC\nLIMIT 10;`,
-        sqlStatus: 'executed',
-        queryType: 'read',
-        insightNote: 'Top 3 customers account for 43% of this month’s revenue (₹3,62,900).',
-        results: {
-          columns: [
-            { name: 'name', type: 'varchar' },
-            { name: 'country', type: 'varchar' },
-            { name: 'orders', type: 'bigint' },
-            { name: 'revenue', type: 'numeric' },
-          ],
-          rows: [
-            { name: 'Aarav Mehta', country: 'India', orders: 4, revenue: 146700 },
-            { name: 'Priya Nair', country: 'India', orders: 3, revenue: 118400 },
-            { name: 'Rohan Kulkarni', country: 'India', orders: 2, revenue: 97800 },
-            { name: 'Ananya Sharma', country: 'India', orders: 3, revenue: 84200 },
-            { name: 'Vikramaditya Rao', country: 'India', orders: 2, revenue: 76900 },
-            { name: 'Meera Iyer', country: 'Singapore', orders: 2, revenue: 68500 },
-            { name: 'Kabir Malhotra', country: 'India', orders: 2, revenue: 59400 },
-            { name: 'Sneha Deshmukh', country: 'India', orders: 1, revenue: 53200 },
-            { name: 'Devansh Kapoor', country: 'UAE', orders: 1, revenue: 48900 },
-            { name: 'Ishita Banerjee', country: 'India', orders: 1, revenue: 42600 },
-          ],
-          rowCount: 10,
-          executionTimeMs: 24,
-        },
-      },
-    ],
+    id: 'conv-default',
+    title: 'Live Session',
+    databaseId: 'env-default',
+    updatedAt: 'Now',
+    preview: 'Results will appear here when you ask about your data.',
+    messages: [],
   },
 ];
 

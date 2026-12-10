@@ -1,10 +1,11 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Mic, MicOff, RotateCcw, Send, Volume2, VolumeX } from 'lucide-react';
+import Link from 'next/link';
+import { Database, Mic, MicOff, RotateCcw, Send, Table2, Volume2, VolumeX } from 'lucide-react';
 import { Room, RoomEvent, Track, type RemoteTrack } from 'livekit-client';
 import { useApp } from '@/context/app-context';
-import { generateAssistantReply } from '@/services/ai-service';
+import { generateAssistantReply, logClientEvent } from '@/services/ai-service';
 import { executeDatabaseSql } from '@/services/database-service';
 import type { AssistantMessage, ConversationSession, QueryResultSet, VoiceOrbState } from '@/types';
 import { cn, createId, downloadBlob, rowsToCSV } from '@/lib/utils';
@@ -13,18 +14,12 @@ import { VoiceOrb } from '@/components/voice/VoiceOrb';
 import { ChatMessage } from '@/components/voice/ChatMessage';
 
 const SUGGESTED_PROMPTS = [
-  'Tell me top performing customers of the month',
-  'Which products are running low?',
-  'Show orders from this week',
+  'What tables are in my database?',
+  'Show me the top 10 records by value',
+  'Summarize recent activity',
 ];
 
-const MOCK_CONVERSATION_TURNS = [
-  'Tell me top performing customers of the month',
-  'Which products are running low on stock?',
-  'Show me orders from this week',
-];
-
-const PROCESSING_STEPS = ['Listening...', 'Finding your data...', 'Answering...'];
+const PROCESSING_STEPS = ['Listening...', 'Querying database...', 'Preparing visual results...'];
 
 export default function VoiceAssistantPage() {
   const {
@@ -55,22 +50,20 @@ export default function VoiceAssistantPage() {
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
-  // Refs for LiveKit + Browser VAD fallback lifecycle
+  // Lifecycle refs
   const sessionActiveRef = useRef(false);
   const orbStateRef = useRef<VoiceOrbState>('idle');
   const transcriptRef = useRef('');
   const sessionTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  const mockTimersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
-  const mockIntervalsRef = useRef<ReturnType<typeof setInterval>[]>([]);
+  const timersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
+  const intervalsRef = useRef<ReturnType<typeof setInterval>[]>([]);
   const mediaStreamRef = useRef<MediaStream | null>(null);
   const audioCtxRef = useRef<AudioContext | null>(null);
   const vadRafRef = useRef<number | null>(null);
   const recognitionRef = useRef<{ stop: () => void } | null>(null);
   const silenceTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const speechDetectedRef = useRef(false);
-  const mockTurnIdxRef = useRef(0);
 
-  // LiveKit Room & attached remote audio refs
+  // LiveKit Room & pending data refs
   const livekitRoomRef = useRef<Room | null>(null);
   const remoteAudioElsRef = useRef<HTMLAudioElement[]>([]);
   const pendingLivekitSqlRef = useRef<string | null>(null);
@@ -82,6 +75,21 @@ export default function VoiceAssistantPage() {
     [conversations, activeConvId]
   );
 
+  // Filter out any legacy voice-only chat items so ONLY visual data results & typed text appear
+  const visibleItems = useMemo(() => {
+    const list = activeConversation?.messages ?? [];
+    return list.filter((m) => {
+      if (m.role === 'user') return m.inputMode === 'text';
+      return Boolean(
+        m.inputMode === 'text' ||
+          m.results ||
+          m.sql ||
+          m.errorMessage ||
+          m.sqlStatus === 'pending_confirmation'
+      );
+    });
+  }, [activeConversation?.messages]);
+
   useEffect(() => {
     activeConvIdRef.current = activeConversation?.id ?? '';
   }, [activeConversation?.id]);
@@ -92,7 +100,7 @@ export default function VoiceAssistantPage() {
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [activeConversation?.messages.length]);
+  }, [visibleItems.length]);
 
   useEffect(() => {
     remoteAudioElsRef.current.forEach((el) => {
@@ -101,10 +109,10 @@ export default function VoiceAssistantPage() {
   }, [audioOutputEnabled]);
 
   const clearTurnTimers = useCallback(() => {
-    mockTimersRef.current.forEach(clearTimeout);
-    mockTimersRef.current = [];
-    mockIntervalsRef.current.forEach(clearInterval);
-    mockIntervalsRef.current = [];
+    timersRef.current.forEach(clearTimeout);
+    timersRef.current = [];
+    intervalsRef.current.forEach(clearInterval);
+    intervalsRef.current = [];
     if (silenceTimeoutRef.current) {
       clearTimeout(silenceTimeoutRef.current);
       silenceTimeoutRef.current = null;
@@ -160,6 +168,9 @@ export default function VoiceAssistantPage() {
   }, [stopVoiceHardware]);
 
   const stopLiveSession = useCallback(() => {
+    if (sessionActiveRef.current) {
+      logClientEvent('VOICE_SESSION_ENDED', { mode: livekitRoomRef.current ? 'livekit' : 'browser' });
+    }
     sessionActiveRef.current = false;
     setSessionActive(false);
     setLivekitConnected(false);
@@ -169,13 +180,12 @@ export default function VoiceAssistantPage() {
     setLiveTranscript('');
     setAiCaption('');
     transcriptRef.current = '';
-    speechDetectedRef.current = false;
     pendingLivekitSqlRef.current = null;
     pendingLivekitResultsRef.current = null;
     stopVoiceHardware();
   }, [stopVoiceHardware]);
 
-  const appendMessageToActiveConv = useCallback(
+  const appendVisibleItem = useCallback(
     (msg: AssistantMessage) => {
       const targetId = activeConvIdRef.current || conversations[0]?.id;
       setConversations((prev) =>
@@ -194,7 +204,6 @@ export default function VoiceAssistantPage() {
     [conversations, setConversations]
   );
 
-  // Ref for recursive Browser VAD turn loop (fallback when LiveKit server isn't running)
   const beginListeningTurnRef = useRef<() => void>(() => {});
 
   const speakResponseInRealTime = useCallback(
@@ -207,6 +216,7 @@ export default function VoiceAssistantPage() {
       setOrbState('speaking');
       setVadSpeakingDetected(false);
       setAiCaption('');
+      logClientEvent('BROWSER_AI_SPEAK_START', { text });
 
       const words = text.split(' ');
       let wIdx = 0;
@@ -220,7 +230,7 @@ export default function VoiceAssistantPage() {
         setAudioLevel(0.45 + ((wIdx % 5) * 0.1));
         if (wIdx >= words.length) clearInterval(captionTimer);
       }, 145);
-      mockIntervalsRef.current.push(captionTimer);
+      intervalsRef.current.push(captionTimer);
 
       const finishSpeaking = () => {
         clearInterval(captionTimer);
@@ -234,7 +244,7 @@ export default function VoiceAssistantPage() {
             beginListeningTurnRef.current();
           }
         }, 450);
-        mockTimersRef.current.push(nextTurnTimer);
+        timersRef.current.push(nextTurnTimer);
       };
 
       if (audioOutputEnabled && typeof window !== 'undefined' && 'speechSynthesis' in window) {
@@ -246,9 +256,9 @@ export default function VoiceAssistantPage() {
         utterance.onerror = finishSpeaking;
         window.speechSynthesis.speak(utterance);
       } else {
-        const estimatedMs = Math.max(2400, words.length * 165);
+        const estimatedMs = Math.max(2200, words.length * 160);
         const doneTimer = setTimeout(finishSpeaking, estimatedMs);
-        mockTimersRef.current.push(doneTimer);
+        timersRef.current.push(doneTimer);
       }
     },
     [audioOutputEnabled, voiceSettings.language, voiceSettings.speed]
@@ -259,7 +269,18 @@ export default function VoiceAssistantPage() {
       const cleaned = rawPrompt.trim();
       if (!cleaned) return;
 
-      // If connected to LiveKit Room, forward text input directly to the Python agent
+      // Only display user prompt on the right panel if sent as typed text!
+      if (mode === 'text') {
+        appendVisibleItem({
+          id: createId('usr'),
+          role: 'user',
+          content: cleaned,
+          timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+          inputMode: 'text',
+        });
+      }
+
+      // Forward typed text into LiveKit Room if currently connected
       if (livekitRoomRef.current && mode === 'text') {
         try {
           const payload = new TextEncoder().encode(
@@ -272,7 +293,7 @@ export default function VoiceAssistantPage() {
           setTextInput('');
           return;
         } catch {
-          // Fall through to HTTP /api/ai/ask if data publish fails
+          // Fall through to HTTP /api/ai/ask
         }
       }
 
@@ -286,33 +307,37 @@ export default function VoiceAssistantPage() {
         recognitionRef.current = null;
       }
 
-      appendMessageToActiveConv({
-        id: createId('usr'),
-        role: 'user',
-        content: cleaned,
-        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-        inputMode: mode,
-      });
-
       setTextInput('');
       setLiveTranscript('');
       transcriptRef.current = '';
-      speechDetectedRef.current = false;
       setVadSpeakingDetected(false);
 
       setOrbState('processing');
       setProcessingPhase(PROCESSING_STEPS[1]);
       const pTimer = setTimeout(() => setProcessingPhase(PROCESSING_STEPS[2]), 350);
-      mockTimersRef.current.push(pTimer);
+      timersRef.current.push(pTimer);
 
       const reply = await generateAssistantReply(cleaned, mode, {
         database: activeDatabase,
         schemaTables: activeSchemaTables,
-        readOnly: securitySettings.readOnlyMode || activeDatabase.readOnly,
+        readOnly: securitySettings.readOnlyMode || activeDatabase?.readOnly,
       });
       clearTimeout(pTimer);
 
-      appendMessageToActiveConv(reply);
+      // Display on right panel ONLY if typed text OR if the response contains visualizable data/SQL/error
+      const shouldDisplayCard =
+        mode === 'text' ||
+        Boolean(
+          reply.hasVisualData ||
+            reply.results ||
+            reply.sql ||
+            reply.errorMessage ||
+            reply.sqlStatus === 'pending_confirmation'
+        );
+
+      if (shouldDisplayCard) {
+        appendVisibleItem(reply);
+      }
 
       if (sessionActiveRef.current) {
         speakResponseInRealTime(reply.content);
@@ -323,52 +348,12 @@ export default function VoiceAssistantPage() {
     [
       activeDatabase,
       activeSchemaTables,
-      appendMessageToActiveConv,
+      appendVisibleItem,
       clearTurnTimers,
       securitySettings.readOnlyMode,
       speakResponseInRealTime,
     ]
   );
-
-  const startMockVadTurn = useCallback(() => {
-    const phrase =
-      MOCK_CONVERSATION_TURNS[mockTurnIdxRef.current % MOCK_CONVERSATION_TURNS.length];
-    mockTurnIdxRef.current += 1;
-    const words = phrase.split(' ');
-    let idx = 0;
-
-    const startDelay = setTimeout(() => {
-      if (!sessionActiveRef.current || orbStateRef.current !== 'listening') return;
-      setVadSpeakingDetected(true);
-
-      const wordStream = setInterval(() => {
-        if (!sessionActiveRef.current || orbStateRef.current !== 'listening') {
-          clearInterval(wordStream);
-          return;
-        }
-        idx += 1;
-        const partial = words.slice(0, idx).join(' ');
-        transcriptRef.current = partial;
-        setLiveTranscript(partial);
-        setAudioLevel(0.45 + ((idx % 4) * 0.14));
-
-        if (idx >= words.length) {
-          clearInterval(wordStream);
-          setVadSpeakingDetected(false);
-          setAudioLevel(0.2);
-
-          silenceTimeoutRef.current = setTimeout(() => {
-            if (sessionActiveRef.current && orbStateRef.current === 'listening') {
-              handleTurnSubmit(transcriptRef.current, 'voice');
-            }
-          }, 900);
-        }
-      }, 175);
-      mockIntervalsRef.current.push(wordStream);
-    }, 650);
-
-    mockTimersRef.current.push(startDelay);
-  }, [handleTurnSubmit]);
 
   const startLiveSpeechRecognition = useCallback(() => {
     type SpeechRecCtor = new () => {
@@ -376,7 +361,7 @@ export default function VoiceAssistantPage() {
       interimResults: boolean;
       continuous: boolean;
       onresult: (event: { results: ArrayLike<{ 0: { transcript: string } }> }) => void;
-      onerror: () => void;
+      onerror: (ev: { error?: string }) => void;
       start: () => void;
       stop: () => void;
     };
@@ -400,17 +385,19 @@ export default function VoiceAssistantPage() {
 
         transcriptRef.current = text;
         setLiveTranscript(text);
-        speechDetectedRef.current = true;
         setVadSpeakingDetected(true);
 
         if (silenceTimeoutRef.current) clearTimeout(silenceTimeoutRef.current);
         silenceTimeoutRef.current = setTimeout(() => {
           if (sessionActiveRef.current && transcriptRef.current.trim()) {
+            logClientEvent('BROWSER_USER_SPOKE', { text: transcriptRef.current });
             handleTurnSubmit(transcriptRef.current, 'voice');
           }
         }, 1100);
       };
-      rec.onerror = () => {};
+      rec.onerror = (ev) => {
+        logClientEvent('BROWSER_SPEECH_ERROR', { error: ev?.error ?? 'unknown' });
+      };
       rec.start();
       recognitionRef.current = rec;
       return true;
@@ -425,16 +412,18 @@ export default function VoiceAssistantPage() {
     setOrbState('listening');
     setLiveTranscript('');
     transcriptRef.current = '';
-    speechDetectedRef.current = false;
     setVadSpeakingDetected(false);
 
-    if (!voiceSettings.mockMode && mediaStreamRef.current) {
-      const startedRec = startLiveSpeechRecognition();
-      if (!startedRec) startMockVadTurn();
-    } else {
-      startMockVadTurn();
+    const startedRec = startLiveSpeechRecognition();
+    if (!startedRec) {
+      setOrbState('error');
+      pushToast({
+        title: 'Speech recognition unavailable',
+        description: 'Run livekit-server --dev + Python agent or use Chrome/Edge.',
+        variant: 'error',
+      });
     }
-  }, [clearTurnTimers, startLiveSpeechRecognition, startMockVadTurn, voiceSettings.mockMode]);
+  }, [clearTurnTimers, pushToast, startLiveSpeechRecognition]);
 
   useEffect(() => {
     beginListeningTurnRef.current = beginListeningTurn;
@@ -442,66 +431,72 @@ export default function VoiceAssistantPage() {
 
   const startBrowserVadFallback = useCallback(async () => {
     setLivekitConnected(false);
-    setOrbState('listening');
 
-    if (!voiceSettings.mockMode && typeof navigator !== 'undefined' && navigator.mediaDevices) {
-      try {
-        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-        if (!sessionActiveRef.current) {
-          stream.getTracks().forEach((t) => t.stop());
-          return;
-        }
-        mediaStreamRef.current = stream;
-
-        const AudioCtx =
-          window.AudioContext ||
-          (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-        const ctx = new AudioCtx();
-        audioCtxRef.current = ctx;
-        const source = ctx.createMediaStreamSource(stream);
-        const analyser = ctx.createAnalyser();
-        analyser.fftSize = 256;
-        source.connect(analyser);
-
-        const data = new Uint8Array(analyser.frequencyBinCount);
-        const monitorVad = () => {
-          if (!sessionActiveRef.current) return;
-          analyser.getByteFrequencyData(data);
-          let sum = 0;
-          for (let i = 0; i < data.length; i += 1) sum += data[i];
-          const avg = sum / data.length / 255;
-          setAudioLevel(avg);
-
-          if (avg > 0.14) {
-            if (orbStateRef.current === 'speaking') {
-              if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-                window.speechSynthesis.cancel();
-              }
-              beginListeningTurnRef.current();
-            } else if (orbStateRef.current === 'listening') {
-              setVadSpeakingDetected(true);
-            }
-          }
-          vadRafRef.current = requestAnimationFrame(monitorVad);
-        };
-        vadRafRef.current = requestAnimationFrame(monitorVad);
-      } catch {
-        // fallback cleanly to Mock VAD
-      }
+    if (typeof navigator === 'undefined' || !navigator.mediaDevices) {
+      setOrbState('error');
+      return;
     }
 
-    beginListeningTurn();
-  }, [beginListeningTurn, voiceSettings.mockMode]);
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      if (!sessionActiveRef.current) {
+        stream.getTracks().forEach((t) => t.stop());
+        return;
+      }
+      mediaStreamRef.current = stream;
+
+      const AudioCtx =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      const ctx = new AudioCtx();
+      audioCtxRef.current = ctx;
+      const source = ctx.createMediaStreamSource(stream);
+      const analyser = ctx.createAnalyser();
+      analyser.fftSize = 256;
+      source.connect(analyser);
+
+      const data = new Uint8Array(analyser.frequencyBinCount);
+      const monitorVad = () => {
+        if (!sessionActiveRef.current) return;
+        analyser.getByteFrequencyData(data);
+        let sum = 0;
+        for (let i = 0; i < data.length; i += 1) sum += data[i];
+        const avg = sum / data.length / 255;
+        setAudioLevel(avg);
+
+        if (avg > 0.14) {
+          if (orbStateRef.current === 'speaking') {
+            if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+              window.speechSynthesis.cancel();
+            }
+            beginListeningTurnRef.current();
+          } else if (orbStateRef.current === 'listening') {
+            setVadSpeakingDetected(true);
+          }
+        }
+        vadRafRef.current = requestAnimationFrame(monitorVad);
+      };
+      vadRafRef.current = requestAnimationFrame(monitorVad);
+      beginListeningTurn();
+    } catch {
+      logClientEvent('MICROPHONE_PERMISSION_DENIED');
+      setOrbState('error');
+      pushToast({
+        title: 'Microphone access denied',
+        description: 'Allow microphone permission in your browser to talk with the agent.',
+        variant: 'error',
+      });
+    }
+  }, [beginListeningTurn, pushToast]);
 
   const tryConnectLiveKit = useCallback(async (): Promise<boolean> => {
-    if (voiceSettings.mockMode) return false;
     try {
       const res = await fetch('/api/livekit/token', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          connectionUrl: activeDatabase.connectionUrl ?? '',
-          readOnly: securitySettings.readOnlyMode || activeDatabase.readOnly,
+          connectionUrl: activeDatabase?.connectionUrl ?? '',
+          readOnly: securitySettings.readOnlyMode || activeDatabase?.readOnly,
         }),
       });
       const data = (await res.json()) as {
@@ -565,35 +560,44 @@ export default function VoiceAssistantPage() {
           } else if (ev.type === 'query_results' && ev.results) {
             pendingLivekitResultsRef.current = ev.results;
             if (ev.sql) pendingLivekitSqlRef.current = ev.sql;
-          } else if (ev.type === 'mutation_blocked') {
-            pushToast({
-              title: 'Blocked by safety guardrail',
-              description: ev.reason,
-              variant: 'warning',
+          } else if (ev.type === 'sql_error' || ev.type === 'mutation_blocked') {
+            appendVisibleItem({
+              id: createId('err'),
+              role: 'assistant',
+              inputMode: 'voice',
+              timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+              content: ev.reason ?? 'Could not execute that request.',
+              sql: ev.sql,
+              sqlStatus: 'error',
+              errorMessage: ev.reason,
             });
           } else if (ev.type === 'conversation_message' && ev.text && ev.role) {
-            const msg: AssistantMessage = {
-              id: createId(ev.role === 'user' ? 'usr' : 'msg'),
-              role: ev.role,
-              content: ev.text,
-              timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-              inputMode: 'voice',
-              ...(ev.role === 'assistant'
-                ? {
-                    sql: pendingLivekitSqlRef.current ?? undefined,
-                    results: pendingLivekitResultsRef.current ?? undefined,
-                    sqlStatus: pendingLivekitSqlRef.current ? 'executed' : 'none',
-                  }
-                : {}),
-            };
-            if (ev.role === 'assistant') {
-              setAiCaption(ev.text);
+            if (ev.role === 'user') {
+              // Spoken user transcripts stay in the Voice Orb & log file — NOT displayed in right panel!
+              setLiveTranscript('');
+              return;
+            }
+
+            setAiCaption(ev.text);
+            const hasVisualPayload = Boolean(
+              pendingLivekitResultsRef.current || pendingLivekitSqlRef.current
+            );
+
+            // Only show assistant card on right panel if there is visual data / SQL to display!
+            if (hasVisualPayload) {
+              appendVisibleItem({
+                id: createId('msg'),
+                role: 'assistant',
+                content: ev.text,
+                timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+                inputMode: 'voice',
+                sql: pendingLivekitSqlRef.current ?? undefined,
+                results: pendingLivekitResultsRef.current ?? undefined,
+                sqlStatus: 'executed',
+              });
               pendingLivekitSqlRef.current = null;
               pendingLivekitResultsRef.current = null;
-            } else {
-              setLiveTranscript('');
             }
-            appendMessageToActiveConv(msg);
           }
         } catch {
           // Ignore non-JSON packets
@@ -611,8 +615,9 @@ export default function VoiceAssistantPage() {
 
       setLivekitConnected(true);
       setOrbState('listening');
+      logClientEvent('VOICE_SESSION_STARTED', { mode: 'livekit', room: room.name });
       pushToast({
-        title: 'Connected to LiveKit Voice Agent',
+        title: 'LiveKit Voice Connected',
         description: 'Deepgram + Cartesia + gpt-4o-mini active.',
         variant: 'success',
       });
@@ -625,14 +630,12 @@ export default function VoiceAssistantPage() {
       return false;
     }
   }, [
-    activeDatabase.connectionUrl,
-    activeDatabase.readOnly,
-    appendMessageToActiveConv,
+    activeDatabase,
+    appendVisibleItem,
     audioOutputEnabled,
     pushToast,
     securitySettings.readOnlyMode,
     stopLiveSession,
-    voiceSettings.mockMode,
   ]);
 
   const startLiveSession = useCallback(async () => {
@@ -651,16 +654,10 @@ export default function VoiceAssistantPage() {
     if (!sessionActiveRef.current) return;
 
     if (!connectedToLiveKit) {
-      if (!voiceSettings.mockMode) {
-        pushToast({
-          title: 'Using Browser VAD Mode',
-          description: 'Start livekit-server --dev & Python agent for LiveKit WebRTC.',
-          variant: 'info',
-        });
-      }
+      logClientEvent('VOICE_SESSION_STARTED', { mode: 'browser-vad' });
       await startBrowserVadFallback();
     }
-  }, [pushToast, startBrowserVadFallback, tryConnectLiveKit, voiceSettings.mockMode]);
+  }, [startBrowserVadFallback, tryConnectLiveKit]);
 
   const toggleVoiceSession = useCallback(() => {
     if (sessionActiveRef.current) {
@@ -670,24 +667,16 @@ export default function VoiceAssistantPage() {
     }
   }, [startLiveSession, stopLiveSession]);
 
-  const handleNewChat = () => {
+  const handleClearResults = () => {
     const session: ConversationSession = {
       id: createId('conv'),
-      title: 'New chat',
-      databaseId: activeDatabase.id,
-      updatedAt: 'Just now',
-      preview: 'New voice session',
-      messages: [
-        {
-          id: createId('welcome'),
-          role: 'assistant',
-          content: `I'm ready to help with ${activeDatabase.name}. Tap the microphone once to start talking hands-free, or type below.`,
-          timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-          sqlStatus: 'none',
-        },
-      ],
+      title: 'Live Session',
+      databaseId: activeDatabase?.id ?? '',
+      updatedAt: 'Now',
+      preview: 'Cleared',
+      messages: [],
     };
-    setConversations((prev) => [session, ...prev]);
+    setConversations([session]);
     setActiveConvId(session.id);
   };
 
@@ -696,7 +685,7 @@ export default function VoiceAssistantPage() {
     const res = await executeDatabaseSql({
       sql: pendingMutationMsg.sql,
       database: activeDatabase,
-      readOnly: securitySettings.readOnlyMode || activeDatabase.readOnly,
+      readOnly: securitySettings.readOnlyMode || activeDatabase?.readOnly,
     });
     const msgId = pendingMutationMsg.id;
     setPendingMutationMsg(null);
@@ -739,11 +728,11 @@ export default function VoiceAssistantPage() {
         <div className="flex items-center justify-between">
           <button
             type="button"
-            onClick={handleNewChat}
+            onClick={handleClearResults}
             className="inline-flex items-center gap-1.5 rounded-lg border border-[#242C3A] bg-[#121722] px-3 py-1.5 text-xs font-medium text-[#F5F7FA] hover:border-[#344054]"
           >
             <RotateCcw className="h-3.5 w-3.5 text-[#8B7CFF]" />
-            New chat
+            Clear results
           </button>
 
           <button
@@ -767,7 +756,7 @@ export default function VoiceAssistantPage() {
           </button>
         </div>
 
-        {/* Fixed Real-Time VAD / LiveKit Voice Orb */}
+        {/* Fixed Real-Time Voice Orb */}
         <VoiceOrb
           sessionActive={sessionActive}
           livekitConnected={livekitConnected}
@@ -784,13 +773,13 @@ export default function VoiceAssistantPage() {
 
         {/* Quick Prompts */}
         <div className="space-y-2">
-          <p className="text-[11px] text-[#6E788B]">Try asking</p>
+          <p className="text-[11px] text-[#6E788B]">Quick questions</p>
           <div className="flex flex-col gap-1.5">
             {SUGGESTED_PROMPTS.map((prompt) => (
               <button
                 key={prompt}
                 type="button"
-                onClick={() => handleTurnSubmit(prompt, livekitRoomRef.current ? 'text' : 'voice')}
+                onClick={() => handleTurnSubmit(prompt, 'text')}
                 className="rounded-lg border border-[#242C3A] bg-[#121722] px-3 py-2 text-left text-xs text-[#D1D7E2] hover:border-[#8B7CFF]/50 hover:text-[#F5F7FA] transition-colors"
               >
                 {prompt}
@@ -800,18 +789,44 @@ export default function VoiceAssistantPage() {
         </div>
       </section>
 
-      {/* RIGHT PANEL: Scrollable Visual Results + Pinned Bottom Composer */}
+      {/* RIGHT PANEL: Scrollable Visual Data Results & Typed Text Only */}
       <section className="flex min-w-0 flex-1 flex-col bg-[#090B10] lg:overflow-hidden">
         <div className="flex-1 overflow-y-auto px-4 py-6 sm:px-8">
           <div className="mx-auto max-w-3xl space-y-5">
-            {activeConversation?.messages.map((msg) => (
-              <ChatMessage
-                key={msg.id}
-                message={msg}
-                onConfirmMutation={(m) => setPendingMutationMsg(m)}
-                onExportMessage={handleExportMessage}
-              />
-            ))}
+            {visibleItems.length === 0 ? (
+              <div className="flex min-h-[52vh] flex-col items-center justify-center rounded-2xl border border-dashed border-[#242C3A] bg-[#121722]/40 p-8 text-center">
+                <div className="flex h-12 w-12 items-center justify-center rounded-xl border border-[#242C3A] bg-[#171D29] text-[#8B7CFF]">
+                  {activeDatabase ? <Table2 className="h-5 w-5" /> : <Database className="h-5 w-5" />}
+                </div>
+                <h2 className="mt-4 text-sm font-semibold text-[#F5F7FA]">
+                  {activeDatabase
+                    ? `Connected to ${activeDatabase.name}`
+                    : 'Connect a PostgreSQL database'}
+                </h2>
+                <p className="mt-1.5 max-w-md text-xs leading-relaxed text-[#929BAB]">
+                  {activeDatabase
+                    ? 'Speak naturally using the Voice Agent on the left, or type a question below. Your visual data tables and results will appear here.'
+                    : 'Add your PostgreSQL connection link first so the AI can inspect your live tables and answer with real data.'}
+                </p>
+                {!activeDatabase && (
+                  <Link
+                    href="/app/connections"
+                    className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-[#8B7CFF] px-4 py-2 text-xs font-medium text-white hover:bg-[#7968F5]"
+                  >
+                    Connect PostgreSQL
+                  </Link>
+                )}
+              </div>
+            ) : (
+              visibleItems.map((msg) => (
+                <ChatMessage
+                  key={msg.id}
+                  message={msg}
+                  onConfirmMutation={(m) => setPendingMutationMsg(m)}
+                  onExportMessage={handleExportMessage}
+                />
+              ))
+            )}
             <div ref={messagesEndRef} />
           </div>
         </div>
@@ -827,7 +842,7 @@ export default function VoiceAssistantPage() {
             <input
               value={textInput}
               onChange={(e) => setTextInput(e.target.value)}
-              placeholder="Ask in plain English, or click mic to talk hands-free..."
+              placeholder="Type a question to display here, or click mic to talk..."
               className="flex-1 bg-transparent px-3 py-1.5 text-sm text-[#F5F7FA] placeholder-[#6E788B] focus:outline-none"
             />
 

@@ -5,8 +5,13 @@ import type { ColumnDefinition, SSLMode, TableSchema } from '@/types';
 export async function POST(req: Request) {
   let client;
   try {
-    const body = (await req.json()) as { connectionUrl?: string; sslMode?: SSLMode };
-    const connectionUrl = body.connectionUrl?.trim();
+    const body = (await req.json()) as {
+      connectionUrl?: string;
+      useEnvDefault?: boolean;
+      sslMode?: SSLMode;
+    };
+    const connectionUrl =
+      body.connectionUrl?.trim() || (body.useEnvDefault ? process.env.DATABASE_URL?.trim() : '');
 
     if (!connectionUrl) {
       return NextResponse.json({ error: 'Connection URL is required.' }, { status: 400 });

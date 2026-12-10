@@ -63,16 +63,22 @@ export default function SchemaPage() {
       <div className="p-6 max-w-2xl mx-auto">
         <EmptyState
           title="No tables found"
-          description={`No user tables were discovered in ${activeDatabase.name}.`}
+          description={
+            activeDatabase
+              ? `No user tables were discovered in ${activeDatabase.name}.`
+              : 'Connect a PostgreSQL database in Connections to browse tables.'
+          }
           action={
-            <button
-              type="button"
-              onClick={refreshActiveSchema}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-[#8B7CFF] px-4 py-2 text-xs font-medium text-white"
-            >
-              <RefreshCw className="h-3.5 w-3.5" />
-              Refresh schema
-            </button>
+            activeDatabase ? (
+              <button
+                type="button"
+                onClick={refreshActiveSchema}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-[#8B7CFF] px-4 py-2 text-xs font-medium text-white"
+              >
+                <RefreshCw className="h-3.5 w-3.5" />
+                Refresh schema
+              </button>
+            ) : undefined
           }
         />
       </div>
@@ -104,7 +110,7 @@ export default function SchemaPage() {
           </div>
 
           <div className="flex items-center gap-2">
-            {!activeDatabase.isMock && (
+            {activeDatabase && (
               <button
                 type="button"
                 onClick={refreshActiveSchema}

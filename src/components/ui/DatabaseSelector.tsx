@@ -41,12 +41,14 @@ export function DatabaseSelector({
           <Database className="h-3.5 w-3.5 shrink-0 text-[#8B7CFF]" />
           <div className="min-w-0">
             <div className="flex items-center gap-1.5">
-              <span className="truncate font-medium text-[#F5F7FA]">{activeDatabase.name}</span>
-              {activeDatabase.readOnly && (
+              <span className="truncate font-medium text-[#F5F7FA]">
+                {activeDatabase ? activeDatabase.name : 'No DB connected'}
+              </span>
+              {activeDatabase?.readOnly && (
                 <Lock className="h-3 w-3 text-[#929BAB] shrink-0" aria-label="Read-only" />
               )}
             </div>
-            {!compact && (
+            {!compact && activeDatabase && (
               <p className="truncate text-[11px] font-mono text-[#929BAB]">
                 {activeDatabase.database}
               </p>
@@ -65,7 +67,7 @@ export function DatabaseSelector({
         <div className="absolute left-0 right-0 z-40 mt-1.5 min-w-[210px] rounded-lg border border-[#242C3A] bg-[#121722] p-1.5 shadow-2xl">
           <div className="space-y-0.5">
             {databases.map((db) => {
-              const selected = db.id === activeDatabase.id;
+              const selected = db.id === activeDatabase?.id;
               return (
                 <button
                   key={db.id}

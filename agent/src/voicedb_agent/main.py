@@ -18,6 +18,7 @@ from livekit.plugins import cartesia, deepgram, openai, silero
 # Import config first so .env / ../.env are loaded into os.environ before plugin init
 from voicedb_agent.config import settings
 from voicedb_agent.graph.sql_agent import run_sql_question
+from voicedb_agent.telemetry.logger import write_agent_log
 from voicedb_agent.voice.events import publish_ui_event
 from voicedb_agent.voice.prompts import VOICE_AGENT_INSTRUCTIONS
 
@@ -36,13 +37,18 @@ class VoiceDBAssistant(Agent):
     @function_tool()
     async def query_database(self, context: RunContext, question: str) -> str:
         """Query the user's connected PostgreSQL database using natural language."""
+        write_agent_log(
+            "AGENT_FUNCTION_CALL",
+            {"function": "query_database", "question": question, "readOnly": self.read_only},
+        )
         if not self.connection_url:
+            write_agent_log("AGENT_NO_DATABASE", {"question": question})
             return "No PostgreSQL connection URL is configured yet. Ask the user to connect one."
 
         async def emit(event_type: str, payload: dict[str, Any]) -> None:
             await publish_ui_event(self._room, event_type, payload)
 
-        await emit("agent_state", {"state": "processing", "phase": "Checking database..."})
+        await emit("agent_state", {"state": "processing", "phase": "Querying PostgreSQL..."})
         return await run_sql_question(
             question,
             self.connection_url,
@@ -73,6 +79,17 @@ async def entrypoint(ctx: JobContext) -> None:
     participant = await ctx.wait_for_participant()
     connection_url, read_only = _extract_participant_config(participant)
 
+    write_agent_log(
+        "SESSION_START",
+        {
+            "room": ctx.room.name,
+            "participant": getattr(participant, "identity", "unknown"),
+            "hasDatabaseUrl": bool(connection_url),
+            "readOnly": read_only,
+            "model": settings.openai_model,
+        },
+    )
+
     assistant = VoiceDBAssistant(
         room=ctx.room,
         connection_url=connection_url,
@@ -92,20 +109,26 @@ async def entrypoint(ctx: JobContext) -> None:
 
     @session.on("user_input_transcribed")
     def _on_user_transcribed(ev: Any) -> None:
+        transcript = getattr(ev, "transcript", "")
+        is_final = bool(getattr(ev, "is_final", False))
+        if transcript:
+            write_agent_log(
+                "USER_TRANSCRIPT_FINAL" if is_final else "USER_TRANSCRIPT_INTERIM",
+                {"text": transcript, "isFinal": is_final},
+            )
         asyncio.create_task(
             publish_ui_event(
                 ctx.room,
                 "user_transcript",
-                {
-                    "text": getattr(ev, "transcript", ""),
-                    "isFinal": bool(getattr(ev, "is_final", False)),
-                },
+                {"text": transcript, "isFinal": is_final},
             )
         )
 
     @session.on("agent_state_changed")
     def _on_agent_state(ev: Any) -> None:
+        old_state = str(getattr(ev, "old_state", ""))
         new_state = str(getattr(ev, "new_state", "listening"))
+        write_agent_log("AGENT_STATE", {"oldState": old_state, "newState": new_state})
         mapped = "processing" if new_state == "thinking" else new_state
         asyncio.create_task(
             publish_ui_event(ctx.room, "agent_state", {"state": mapped})
@@ -119,6 +142,10 @@ async def entrypoint(ctx: JobContext) -> None:
         role = str(getattr(item, "role", ""))
         text = getattr(item, "text_content", None) or ""
         if role in ("user", "assistant") and text.strip():
+            write_agent_log(
+                "USER_SPOKE" if role == "user" else "AI_SPOKE",
+                {"role": role, "text": text.strip()},
+            )
             asyncio.create_task(
                 publish_ui_event(
                     ctx.room,
@@ -126,6 +153,26 @@ async def entrypoint(ctx: JobContext) -> None:
                     {"role": role, "text": text.strip()},
                 )
             )
+
+    @session.on("function_tools_executed")
+    def _on_tools_executed(ev: Any) -> None:
+        calls = getattr(ev, "function_calls", []) or []
+        outputs = getattr(ev, "function_call_outputs", []) or []
+        write_agent_log(
+            "AGENT_TOOLS_EXECUTED",
+            {
+                "calls": [str(c) for c in calls],
+                "outputsCount": len(outputs),
+            },
+        )
+
+    @session.on("error")
+    def _on_error(ev: Any) -> None:
+        write_agent_log("AGENT_ERROR", {"error": str(getattr(ev, "error", ev))})
+
+    @session.on("close")
+    def _on_close(_ev: Any) -> None:
+        write_agent_log("SESSION_END", {"room": ctx.room.name})
 
     @ctx.room.on("data_received")
     def _on_data_received(packet: rtc.DataPacket) -> None:
@@ -137,12 +184,17 @@ async def entrypoint(ctx: JobContext) -> None:
             return
 
         if msg.get("type") == "user_text" and msg.get("text"):
+            write_agent_log("USER_TEXT_INPUT", {"text": str(msg["text"])})
             asyncio.create_task(session.generate_reply(user_input=str(msg["text"])))
         elif msg.get("type") == "set_config":
             if msg.get("connectionUrl"):
                 assistant.connection_url = str(msg["connectionUrl"])
             if "readOnly" in msg:
                 assistant.read_only = bool(msg["readOnly"])
+            write_agent_log(
+                "SESSION_CONFIG_UPDATED",
+                {"hasDatabaseUrl": bool(assistant.connection_url), "readOnly": assistant.read_only},
+            )
 
     await session.start(room=ctx.room, agent=assistant)
 

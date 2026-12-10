@@ -48,3 +48,4 @@ __pycache__/
 .pytest_cache/
 agent/.env
 agent/*.egg-info/
+logs/

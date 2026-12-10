@@ -132,7 +132,7 @@ export default function HomePage() {
                   </>
                 ) : (
                   <>
-                    Try Sample Demo
+                    Open Workspace
                     <ArrowRight className="h-3.5 w-3.5" />
                   </>
                 )}

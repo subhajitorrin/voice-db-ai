@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { buildPgClient } from '@/lib/pg-server';
+import { writeServerLog } from '@/lib/server-logger';
 import type { QueryResultSet, SSLMode, TableSchema } from '@/types';
 
 const WRITE_KEYWORDS = /^\s*(INSERT|UPDATE|DELETE|DROP|ALTER|TRUNCATE|CREATE|GRANT|REVOKE)\b/i;
@@ -12,9 +13,9 @@ interface OpenAiSqlPlan {
 }
 
 function formatSchemaForPrompt(tables: TableSchema[]): string {
-  if (!tables.length) return 'No user tables found.';
+  if (!tables.length) return 'No user tables discovered yet.';
   return tables
-    .slice(0, 30)
+    .slice(0, 40)
     .map((t) => {
       const cols = t.columns
         .map((c) => {
@@ -32,16 +33,22 @@ function formatSchemaForPrompt(tables: TableSchema[]): string {
     .join('\n');
 }
 
-function normalizeRows(rows: Record<string, unknown>[]): Record<string, string | number | boolean | null>[] {
+function normalizeRows(
+  rows: Record<string, unknown>[]
+): Record<string, string | number | boolean | null>[] {
   return rows.slice(0, 100).map((r) => {
     const out: Record<string, string | number | boolean | null> = {};
     for (const [k, v] of Object.entries(r)) {
       if (v === null || v === undefined) out[k] = null;
       else if (v instanceof Date) out[k] = v.toISOString().slice(0, 19).replace('T', ' ');
       else if (typeof v === 'object') out[k] = JSON.stringify(v);
-      else if (typeof v === 'string' && /^-?\d+(\.\d+)?$/.test(v) && v.length <= 12) out[k] = Number(v);
-      else if (typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean') out[k] = v;
-      else out[k] = String(v);
+      else if (typeof v === 'string' && /^-?\d+(\.\d+)?$/.test(v) && v.length <= 12) {
+        out[k] = Number(v);
+      } else if (typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean') {
+        out[k] = v;
+      } else {
+        out[k] = String(v);
+      }
     }
     return out;
   });
@@ -82,18 +89,20 @@ export async function POST(req: Request) {
   try {
     const apiKey = process.env.OPENAI_API_KEY?.trim();
     if (!apiKey) {
+      await writeServerLog('AI_CONFIG_ERROR', { error: 'OPENAI_API_KEY missing in .env' });
       return NextResponse.json(
-        { error: 'OPENAI_API_KEY is not configured in .env', fallback: true },
-        { status: 501 }
+        { error: 'OPENAI_API_KEY is not configured in .env' },
+        { status: 500 }
       );
     }
 
     const body = (await req.json()) as {
       prompt?: string;
+      inputMode?: 'voice' | 'text';
       databaseName?: string;
       connectionUrl?: string;
+      useEnvDefault?: boolean;
       sslMode?: SSLMode;
-      isMock?: boolean;
       readOnly?: boolean;
       schemaTables?: TableSchema[];
     };
@@ -103,15 +112,34 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'Prompt is required.' }, { status: 400 });
     }
 
+    const effectiveConnectionUrl =
+      body.connectionUrl?.trim() || (body.useEnvDefault ? process.env.DATABASE_URL?.trim() : '');
+
+    await writeServerLog('AI_REQUEST_RECEIVED', {
+      inputMode: body.inputMode ?? 'text',
+      prompt,
+      databaseName: body.databaseName ?? 'PostgreSQL',
+      hasDatabase: Boolean(effectiveConnectionUrl),
+    });
+
+    if (!effectiveConnectionUrl) {
+      return NextResponse.json(
+        {
+          error: 'No PostgreSQL database connected. Add your connection URL in Connections.',
+        },
+        { status: 400 }
+      );
+    }
+
     const schemaText = formatSchemaForPrompt(body.schemaTables ?? []);
 
-    // Step 1: Ask gpt-4o-mini to generate safe PostgreSQL SQL from schema
+    // Step 1: gpt-4o-mini generates SQL or conversational answer
     const planRaw = await callGpt4oMini(
       apiKey,
       [
         {
           role: 'system',
-          content: `You are VoiceDB AI, a helpful PostgreSQL assistant speaking to non-technical users.
+          content: `You are VoiceDB AI, a natural, helpful PostgreSQL voice assistant talking to a person.
 Given the PostgreSQL schema below, respond with strict JSON:
 {
   "sql": string | null,
@@ -120,10 +148,11 @@ Given the PostgreSQL schema below, respond with strict JSON:
   "isMutation": boolean
 }
 Rules:
-- Use valid PostgreSQL syntax referencing only tables and columns present in the schema.
-- Always qualify tables carefully and add LIMIT 25 unless aggregating.
+- If the user is greeting or having casual conversation (e.g. "hi", "thanks") without asking for data, set "sql": null and reply naturally in "answer".
+- Whenever the user asks about data, customers, orders, products, metrics, or tables, generate valid PostgreSQL SQL using ONLY tables and columns from the schema below.
+- Add LIMIT 25 unless aggregating.
 - If the request modifies data (INSERT, UPDATE, DELETE, DROP, ALTER), set "isMutation": true.
-- Keep "answer" short, friendly, and completely free of SQL jargon.
+- Keep "answer" and "insight" plain English with zero SQL jargon.
 
 Database: ${body.databaseName ?? 'PostgreSQL'}
 Schema:
@@ -135,9 +164,29 @@ ${schemaText}`,
     );
 
     const plan = JSON.parse(planRaw) as OpenAiSqlPlan;
+    await writeServerLog('AI_THINKING_PLAN', {
+      prompt,
+      sql: plan.sql,
+      isMutation: Boolean(plan.isMutation),
+      plannedAnswer: plan.answer,
+      insight: plan.insight,
+    });
 
-    // Mutation guardrail: return pending confirmation without executing
-    if (plan.sql && (plan.isMutation || WRITE_KEYWORDS.test(plan.sql))) {
+    // Casual chitchat (no SQL needed) -> return speech text only (no visual data card)
+    if (!plan.sql) {
+      await writeServerLog('AI_SPOKEN_SUMMARY', { prompt, spokenText: plan.answer, hasVisualData: false });
+      return NextResponse.json({
+        model: 'gpt-4o-mini',
+        sql: null,
+        sqlStatus: 'none',
+        queryType: 'read',
+        content: plan.answer,
+        hasVisualData: false,
+      });
+    }
+
+    // Mutation guardrail
+    if (plan.isMutation || WRITE_KEYWORDS.test(plan.sql)) {
       return NextResponse.json({
         model: 'gpt-4o-mini',
         sql: plan.sql,
@@ -147,75 +196,79 @@ ${schemaText}`,
           plan.answer ||
           'This action updates your database. Please review and confirm before I apply it.',
         insightNote: plan.insight,
+        hasVisualData: true,
       });
     }
 
-    // Step 2: If connected to a real PostgreSQL URL, execute SQL and summarize actual rows
-    if (!body.isMock && body.connectionUrl && plan.sql) {
-      client = buildPgClient(body.connectionUrl, body.sslMode);
-      await client.connect();
+    // Step 2: Execute SQL against real PostgreSQL
+    client = buildPgClient(effectiveConnectionUrl, body.sslMode);
+    await client.connect();
 
-      const start = Date.now();
-      const pgRes = await client.query(plan.sql);
-      const executionTimeMs = Math.max(1, Date.now() - start);
+    const start = Date.now();
+    const pgRes = await client.query(plan.sql);
+    const executionTimeMs = Math.max(1, Date.now() - start);
 
-      const columns =
-        pgRes.fields?.map((f) => ({
-          name: f.name,
-          type: 'text',
-        })) ?? [];
-      const rows = normalizeRows(pgRes.rows ?? []);
+    const columns =
+      pgRes.fields?.map((f) => ({
+        name: f.name,
+        type: 'text',
+      })) ?? [];
+    const rows = normalizeRows(pgRes.rows ?? []);
 
-      const results: QueryResultSet = {
-        columns,
-        rows,
-        rowCount: pgRes.rows?.length ?? 0,
-        executionTimeMs,
-        truncated: (pgRes.rows?.length ?? 0) > 100,
-      };
+    const results: QueryResultSet = {
+      columns,
+      rows,
+      rowCount: pgRes.rows?.length ?? 0,
+      executionTimeMs,
+      truncated: (pgRes.rows?.length ?? 0) > 100,
+    };
 
-      // Step 3: Summarize real returned rows in plain English using gpt-4o-mini
-      const summary = await callGpt4oMini(
-        apiKey,
-        [
-          {
-            role: 'system',
-            content:
-              'You are a friendly voice assistant summarizing database results for a non-technical user. Reply in 1 to 2 short spoken sentences using plain English (no SQL terms, no markdown backticks). Mention key names and totals cleanly.',
-          },
-          {
-            role: 'user',
-            content: `Question: ${prompt}\nRows returned (${results.rowCount}): ${JSON.stringify(
-              rows.slice(0, 8)
-            )}`,
-          },
-        ],
-        false
-      );
+    await writeServerLog('SQL_EXECUTION_RESULT', {
+      sql: plan.sql,
+      rowCount: results.rowCount,
+      executionTimeMs,
+      rowsPreview: rows.slice(0, 10),
+    });
 
-      return NextResponse.json({
-        model: 'gpt-4o-mini',
-        sql: plan.sql,
-        sqlStatus: 'executed',
-        queryType: 'read',
-        content: summary.trim() || plan.answer,
-        insightNote: plan.insight,
-        results,
-      });
-    }
+    // Step 3: Plain-English spoken summary from real returned rows
+    const summary = await callGpt4oMini(
+      apiKey,
+      [
+        {
+          role: 'system',
+          content:
+            'You are a friendly voice assistant summarizing real PostgreSQL query results for a non-technical user. Reply in 1 to 2 natural spoken sentences (no SQL terms, no markdown backticks). Mention key names and values cleanly.',
+        },
+        {
+          role: 'user',
+          content: `Question: ${prompt}\nRows returned (${results.rowCount}): ${JSON.stringify(
+            rows.slice(0, 10)
+          )}`,
+        },
+      ],
+      false
+    );
 
-    // Demo/Sample mode: return gpt-4o-mini plan so client can attach sample results if needed
+    const finalContent = summary.trim() || plan.answer;
+    await writeServerLog('AI_SPOKEN_SUMMARY', {
+      prompt,
+      spokenText: finalContent,
+      hasVisualData: true,
+    });
+
     return NextResponse.json({
       model: 'gpt-4o-mini',
       sql: plan.sql,
-      sqlStatus: plan.sql ? 'executed' : 'none',
+      sqlStatus: 'executed',
       queryType: 'read',
-      content: plan.answer,
+      content: finalContent,
       insightNote: plan.insight,
-      useSampleExecution: Boolean(body.isMock && plan.sql),
+      results,
+      hasVisualData: true,
     });
   } catch (err) {
     const message = err instanceof Error ? err.message : 'AI request failed.';
+    await writeServerLog('AI_ERROR', { error: message });
     return NextResponse.json({ error: message }, { status: 500 });
   } finally {
     if (client) {
