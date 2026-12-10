@@ -1,16 +1,13 @@
 'use client';
 
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import Link from 'next/link';
+import React, { useMemo, useState } from 'react';
 import {
-  Database,
   Lock,
   LockOpen,
   Mic,
   MicOff,
   RotateCcw,
   Send,
-  Table2,
   Volume2,
   VolumeX,
 } from 'lucide-react';
@@ -20,8 +17,8 @@ import type { AssistantMessage, ConversationSession } from '@/types';
 import { cn, createId, downloadBlob, rowsToCSV } from '@/lib/utils';
 import { ConfirmationDialog } from '@/components/ui/ConfirmationDialog';
 import { VoiceOrb } from '@/components/voice/VoiceOrb';
-import { ChatMessage } from '@/components/voice/ChatMessage';
 import { LiveWorkspaceStage } from '@/components/voice/LiveWorkspaceStage';
+import { ResultsPanel } from '@/components/voice/ResultsPanel';
 
 const SUGGESTED_PROMPTS = [
   'What tables are in my database?',
@@ -59,7 +56,6 @@ export default function VoiceAssistantPage() {
   } = useVoice();
 
   const [textInput, setTextInput] = useState('');
-  const messagesEndRef = useRef<HTMLDivElement>(null);
 
   const activeConversation = useMemo(
     () => conversations.find((c) => c.id === activeConvId) ?? conversations[0],
@@ -80,10 +76,6 @@ export default function VoiceAssistantPage() {
       );
     });
   }, [activeConversation?.messages]);
-
-  useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [visibleItems.length]);
 
   const handleClearResults = () => {
     const session: ConversationSession = {
@@ -210,71 +202,36 @@ export default function VoiceAssistantPage() {
         </div>
       </section>
 
-      {/* RIGHT PANEL: Scrollable Visual Data Results & Typed Text Only */}
+      {/* RIGHT PANEL: Fixed Live Workspace (top) + Scrollable Results (middle) + Fixed Composer (bottom) */}
       <section className="flex min-w-0 flex-1 flex-col bg-[#000000] lg:overflow-hidden">
-        <div className="flex-1 overflow-y-auto px-4 py-6 sm:px-8">
-          <div className="mx-auto max-w-3xl space-y-5">
-            {liveActivity && (
-              <LiveWorkspaceStage
-                activity={liveActivity}
-                databaseName={activeDatabase?.name}
-              />
-            )}
-
-            {visibleItems.length === 0 && !liveActivity ? (
-              <div className="flex min-h-[52vh] flex-col items-center justify-center rounded-2xl border border-dashed border-[#333333] bg-[#111111] p-8 text-center shadow-[0_2px_12px_rgba(9,41,14,0.035)]">
-                <div className="flex h-12 w-12 items-center justify-center rounded-xl border border-[#262626] bg-[#171717] text-[#FFFFFF]">
-                  {activeDatabase ? <Table2 className="h-5 w-5" /> : <Database className="h-5 w-5" />}
-                </div>
-                <h2 className="mt-4 text-sm font-semibold text-[#FFFFFF]">
-                  {activeDatabase
-                    ? `Connected to ${activeDatabase.name}`
-                    : 'Connect a PostgreSQL database'}
-                </h2>
-                <p className="mt-1.5 max-w-md text-xs leading-relaxed text-[#A1A1AA]">
-                  {activeDatabase
-                    ? 'Speak naturally using the Voice Agent on the left, or type a question below. Your visual data tables and results will appear here.'
-                    : 'Add your PostgreSQL connection link first so the AI can inspect your live tables and answer with real data.'}
-                </p>
-                {!activeDatabase && (
-                  <Link
-                    href="/app/connections"
-                    className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-[#1A5F3D] px-4 py-2 text-xs font-medium text-white hover:bg-[#23784F] active:bg-[#164029] transition-colors"
-                  >
-                    Connect PostgreSQL
-                  </Link>
-                )}
-              </div>
-            ) : (
-              visibleItems.map((msg) => (
-                <ChatMessage
-                  key={msg.id}
-                  message={msg}
-                  onConfirmMutation={(m) =>
-                    setPendingApproval({
-                      source: 'http',
-                      messageId: m.id,
-                      sql: m.sql ?? '',
-                      previewResults: m.previewResults ?? null,
-                    })
-                  }
-                  onExportMessage={handleExportMessage}
-                />
-              ))
-            )}
-            <div ref={messagesEndRef} />
+        <div className="shrink-0 border-b border-[#1A1A1A] px-4 pt-4 pb-3 sm:px-6">
+          <div className="mx-auto max-w-4xl">
+            <LiveWorkspaceStage
+              activity={liveActivity}
+              databaseName={activeDatabase?.name}
+            />
           </div>
         </div>
 
-        <div className="shrink-0 border-t border-[#262626] bg-[#0A0A0A] px-4 py-3 sm:px-8">
+        <div className="flex-1 overflow-y-auto px-4 py-4 sm:px-6">
+          <div className="mx-auto max-w-4xl">
+            <ResultsPanel
+              messages={visibleItems}
+              activeDatabase={activeDatabase}
+              onExportMessage={handleExportMessage}
+            />
+          </div>
+        </div>
+
+        <div className="shrink-0 border-t border-[#262626] bg-[#0A0A0A] px-4 py-3 sm:px-6">
           <form
             onSubmit={onSubmitText}
-            className="mx-auto flex max-w-3xl items-center gap-2 rounded-xl border border-[#262626] bg-[#111111] p-1.5 shadow-[0_2px_12px_rgba(9,41,14,0.035)] focus-within:border-[#333333] transition-shadow"
+            className="mx-auto flex max-w-4xl items-center gap-2 rounded-xl border border-[#262626] bg-[#111111] p-1.5 shadow-[0_2px_12px_rgba(9,41,14,0.035)] focus-within:border-[#333333] transition-shadow"
           >
             <input
               value={textInput}
               onChange={(e) => setTextInput(e.target.value)}
-              placeholder="Type a question to display here..."
+              placeholder="Type a question to your database..."
               className="flex-1 bg-transparent px-3 py-1.5 text-sm text-[#FFFFFF] placeholder-[#71717A] focus:outline-none"
             />
 

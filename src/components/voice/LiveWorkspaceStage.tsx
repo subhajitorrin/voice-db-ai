@@ -5,11 +5,12 @@ import {
   AlertCircle,
   CheckCircle2,
   Database,
-  Loader2,
-  Sparkles,
+  Monitor,
+  Search,
   Table2,
+  Terminal,
 } from 'lucide-react';
-import type { LiveWorkspaceActivity, QueryResultSet } from '@/types';
+import type { LiveWorkspaceActivity } from '@/types';
 import { cn } from '@/lib/utils';
 import { parseSqlForLiveView } from '@/lib/sql-preview-parser';
 
@@ -18,137 +19,103 @@ interface LiveWorkspaceStageProps {
   databaseName?: string;
 }
 
-interface CursorCoords {
-  x: number;
-  y: number;
-  visible: boolean;
-  clicking: boolean;
-}
-
-function isStatusSummaryOnly(results?: QueryResultSet | null): boolean {
-  if (!results || results.columns.length === 0) return true;
-  const colNames = results.columns.map((c) => c.name.toLowerCase());
-  return (
-    results.rows.length <= 1 &&
-    colNames.includes('action') &&
-    colNames.includes('status') &&
-    colNames.includes('affected_rows')
-  );
-}
+const SAMPLE_TABLES = ['students', 'subjects', 'roles', 'marksheet'];
 
 export function LiveWorkspaceStage({
   activity,
   databaseName,
 }: LiveWorkspaceStageProps) {
   const stageRef = useRef<HTMLDivElement>(null);
-  const [cursor, setCursor] = useState<CursorCoords>({
-    x: 24,
-    y: 24,
-    visible: false,
-    clicking: false,
-  });
-  const [activeTargetId, setActiveTargetId] = useState<string | null>(null);
-  const [revealedRows, setRevealedRows] = useState<number>(0);
+  const [activeTab, setActiveTab] = useState<'sql' | 'logs'>('sql');
+  const [typedLength, setTypedLength] = useState(0);
+  const [scanIndex, setScanIndex] = useState(0);
+  const [dbSelected, setDbSelected] = useState(false);
+  const [cursor, setCursor] = useState({ x: 36, y: 36, visible: false, clicking: false });
 
   const parsedSql = useMemo(
     () => parseSqlForLiveView(activity?.sql),
     [activity?.sql]
   );
 
-  // Show tabular format only when there is meaningful tabular data
-  const displayResults: QueryResultSet | null = useMemo(() => {
-    if (!activity) return null;
-    if (activity.results && !isStatusSummaryOnly(activity.results)) {
-      return activity.results;
-    }
-    if (parsedSql.syntheticResults) {
-      return parsedSql.syntheticResults;
-    }
-    return null;
-  }, [activity, parsedSql.syntheticResults]);
+  const fullSql = useMemo(() => {
+    const raw = activity?.sql?.trim();
+    return raw || '';
+  }, [activity?.sql]);
 
-  const displayRows = useMemo(
-    () => (displayResults?.rows ?? []).slice(0, 12),
-    [displayResults]
-  );
+  const isBusy =
+    activity?.phase === 'thinking' ||
+    activity?.phase === 'building' ||
+    activity?.phase === 'executing';
+  const isError = activity?.phase === 'error';
+  const tableLabel = activity?.tableName || parsedSql.tableName;
 
-  const displayCols = useMemo(
-    () => (displayResults?.columns ?? []).slice(0, 8),
-    [displayResults]
-  );
-
-  const activityId = activity?.id;
-  const activityUpdatedAt = activity?.updatedAt;
-  const activityPhase = activity?.phase;
-
-  // Compute lightweight cursor waypoints across headers & rows whenever activity updates
+  // Realistic typing animation whenever new SQL arrives
   useEffect(() => {
-    if (!activityId || !activityPhase || activityPhase === 'idle') {
+    if (!fullSql) {
       return;
     }
-
-    const rowCount = displayRows.length;
-    const colCount = displayCols.length;
-    const targets: string[] = [];
-
-    if (colCount > 0 && rowCount > 0) {
-      targets.push('col-0');
-      if (colCount > 1) targets.push(`col-${Math.min(1, colCount - 1)}`);
-      const maxSteps = Math.min(rowCount, 5);
-      for (let r = 0; r < maxSteps; r += 1) {
-        const c = r % colCount;
-        targets.push(`cell-${r}-${c}`);
+    let idx = 0;
+    const step = Math.max(2, Math.ceil(fullSql.length / 28));
+    const timer = setInterval(() => {
+      idx = Math.min(fullSql.length, idx + step);
+      setTypedLength(idx);
+      if (idx >= fullSql.length) {
+        clearInterval(timer);
       }
-    } else {
-      targets.push('status-badge');
-    }
+    }, 28);
+
+    return () => clearInterval(timer);
+  }, [fullSql, activity?.id, activity?.updatedAt]);
+
+  // Realistic database-select -> table-scanning animation while thinking/searching
+  useEffect(() => {
+    if (activity?.phase !== 'thinking') return;
+    const selectTimer = setTimeout(() => setDbSelected(true), 420);
+    const scanTimer = setInterval(() => {
+      setScanIndex((prev) => (prev + 1) % SAMPLE_TABLES.length);
+    }, 450);
+    return () => {
+      clearTimeout(selectTimer);
+      clearInterval(scanTimer);
+    };
+  }, [activity?.phase, activity?.id, activity?.updatedAt]);
+
+  // Smooth GPU-composited Julia cursor movement
+  useEffect(() => {
+    if (!activity || activity.phase === 'idle') return;
+
+    const waypoints =
+      activity.phase === 'thinking'
+        ? [
+            { x: 64, y: 78 },
+            { x: 168, y: 78 },
+            { x: 272, y: 78 },
+            { x: 120, y: 126 },
+          ]
+        : [
+            { x: 56, y: 72 },
+            { x: 175, y: 96 },
+            { x: 240, y: 124 },
+            { x: 140, y: 146 },
+          ];
 
     const timers: ReturnType<typeof setTimeout>[] = [];
     let cancelled = false;
 
-    const moveToTarget = (targetId: string, stepIndex: number) => {
-      if (cancelled || !stageRef.current) return;
-      const stageRect = stageRef.current.getBoundingClientRect();
-      const el = stageRef.current.querySelector<HTMLElement>(
-        `[data-live-cell="${targetId}"]`
-      );
-      if (el) {
-        const elRect = el.getBoundingClientRect();
-        const x = Math.max(
-          12,
-          Math.min(stageRect.width - 28, elRect.left - stageRect.left + elRect.width * 0.45)
-        );
-        const y = Math.max(
-          12,
-          Math.min(stageRect.height - 24, elRect.top - stageRect.top + elRect.height * 0.55)
-        );
-        setCursor({ x, y, visible: true, clicking: true });
-        setActiveTargetId(targetId);
-
-        timers.push(
-          setTimeout(() => {
-            if (!cancelled) {
-              setCursor((prev) => ({ ...prev, clicking: false }));
-            }
-          }, 220)
-        );
-      }
-
-      if (rowCount > 0) {
-        const nextVisible =
-          stepIndex >= targets.length - 1
-            ? rowCount
-            : Math.min(rowCount, Math.max(1, stepIndex + 1));
-        setRevealedRows(nextVisible);
-      }
-    };
-
-    // Initial glide right away, then step gently (~480ms per step)
-    targets.forEach((targetId, idx) => {
+    waypoints.forEach((pt, idx) => {
       timers.push(
         setTimeout(() => {
-          moveToTarget(targetId, idx);
-        }, 80 + idx * 480)
+          if (cancelled || !stageRef.current) return;
+          const rect = stageRef.current.getBoundingClientRect();
+          const x = Math.min(Math.max(16, pt.x), Math.max(24, rect.width - 44));
+          const y = Math.min(Math.max(16, pt.y), Math.max(24, rect.height - 28));
+          setCursor({ x, y, visible: true, clicking: true });
+          timers.push(
+            setTimeout(() => {
+              if (!cancelled) setCursor((prev) => ({ ...prev, clicking: false }));
+            }, 200)
+          );
+        }, 80 + idx * 500)
       );
     });
 
@@ -156,50 +123,47 @@ export function LiveWorkspaceStage({
       cancelled = true;
       timers.forEach(clearTimeout);
     };
-  }, [activityId, activityUpdatedAt, activityPhase, displayRows.length, displayCols.length]);
+  }, [activity?.id, activity?.updatedAt, activity?.phase]);
 
-  if (!activity || activity.phase === 'idle') {
-    return null;
-  }
-
-  const isBusy =
-    activity.phase === 'thinking' ||
-    activity.phase === 'building' ||
-    activity.phase === 'executing';
-  const isError = activity.phase === 'error';
-  const tableLabel = activity.tableName || parsedSql.tableName;
+  const visibleSql = fullSql ? fullSql.slice(0, typedLength || fullSql.length) : '';
+  const sqlLines = visibleSql ? visibleSql.split('\n') : [];
+  const isTyping = Boolean(fullSql && typedLength < fullSql.length);
 
   return (
     <div
       ref={stageRef}
-      className="relative overflow-hidden rounded-2xl border border-[#262626] bg-[#0D0D0D] shadow-[0_4px_24px_rgba(0,0,0,0.45)]"
+      className="relative shrink-0 overflow-hidden rounded-2xl border border-[#262626] bg-[#0D0D0D] shadow-[0_4px_24px_rgba(0,0,0,0.45)]"
     >
-      {/* Top live activity bar */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#222222] bg-[#121212] px-4 py-2.5">
+      {/* Header */}
+      <div className="flex items-center justify-between gap-2 border-b border-[#222222] bg-[#121212] px-4 py-2.5">
         <div className="flex items-center gap-2.5 min-w-0">
-          <span
-            className={cn(
-              'flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border',
-              isError
-                ? 'border-[#D03839]/40 bg-[#D03839]/15 text-[#F87171]'
-                : isBusy
-                  ? 'border-[#67B98B]/40 bg-[#1A5F3D]/25 text-[#67B98B]'
-                  : 'border-[#67B98B]/50 bg-[#1A5F3D]/30 text-[#67B98B]'
-            )}
-          >
-            {isError ? (
-              <AlertCircle className="h-3.5 w-3.5" />
-            ) : isBusy ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-            ) : (
-              <CheckCircle2 className="h-3.5 w-3.5" />
-            )}
-          </span>
-
+          <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-[#262626] bg-[#171717] text-[#E4E4E7]">
+            <Monitor className="h-3.5 w-3.5" />
+          </div>
           <div className="min-w-0">
             <div className="flex items-center gap-2">
-              <span className="text-xs font-semibold text-[#FFFFFF]">
-                Julia • Live Workspace
+              <h2 className="text-xs font-semibold text-[#FFFFFF]">Live Workspace</h2>
+              <span
+                className={cn(
+                  'inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-medium',
+                  isError
+                    ? 'border-[#D03839]/40 bg-[#D03839]/15 text-[#F87171]'
+                    : isBusy
+                      ? 'border-[#67B98B]/40 bg-[#1A5F3D]/25 text-[#67B98B]'
+                      : 'border-[#2A2A2A] bg-[#171717] text-[#A1A1AA]'
+                )}
+              >
+                <span
+                  className={cn(
+                    'h-1.5 w-1.5 rounded-full',
+                    isError
+                      ? 'bg-[#F87171]'
+                      : isBusy
+                        ? 'bg-[#67B98B] animate-pulse'
+                        : 'bg-[#71717A]'
+                  )}
+                />
+                {isError ? 'Error' : isBusy ? 'Live' : 'Ready'}
               </span>
               {tableLabel && (
                 <span className="inline-flex items-center gap-1 rounded-md border border-[#2A2A2A] bg-[#1A1A1A] px-1.5 py-0.5 text-[10px] font-medium text-[#67B98B]">
@@ -208,113 +172,152 @@ export function LiveWorkspaceStage({
                 </span>
               )}
             </div>
-            <p className="truncate text-[11px] text-[#A1A1AA]">{activity.message}</p>
+            <p className="truncate text-[11px] text-[#71717A]">
+              {activity?.message ?? 'Watch Julia type, search tables, and run queries in real time'}
+            </p>
           </div>
         </div>
 
-        <div
-          data-live-cell="status-badge"
-          className={cn(
-            'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[10px] font-medium uppercase tracking-wider',
-            isError
-              ? 'border-[#D03839]/40 bg-[#D03839]/10 text-[#F87171]'
-              : isBusy
-                ? 'border-[#67B98B]/40 bg-[#1A5F3D]/20 text-[#67B98B]'
-                : 'border-[#2D2D2D] bg-[#181818] text-[#D4D4D8]'
-          )}
-        >
-          <Sparkles className="h-2.5 w-2.5" />
-          <span>{activity.action}</span>
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            onClick={() => setActiveTab('sql')}
+            className={cn(
+              'rounded-md px-2.5 py-1 text-[11px] font-medium transition-colors',
+              activeTab === 'sql'
+                ? 'bg-[#1F1F1F] text-[#FFFFFF]'
+                : 'text-[#71717A] hover:text-[#D4D4D8]'
+            )}
+          >
+            SQL Editor
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('logs')}
+            className={cn(
+              'rounded-md px-2.5 py-1 text-[11px] font-medium transition-colors',
+              activeTab === 'logs'
+                ? 'bg-[#1F1F1F] text-[#FFFFFF]'
+                : 'text-[#71717A] hover:text-[#D4D4D8]'
+            )}
+          >
+            Activity
+          </button>
         </div>
       </div>
 
-      {/* Body: Tabular data ONLY when tabular data exists; otherwise compact live status */}
-      {displayResults && displayCols.length > 0 ? (
-        <div className="overflow-x-auto px-3 py-3">
-          <table className="w-full border-collapse text-left text-xs">
-            <thead>
-              <tr className="border-b border-[#242424] text-[11px] text-[#A1A1AA]">
-                {displayCols.map((col, colIdx) => {
-                  const id = `col-${colIdx}`;
-                  const highlighted = activeTargetId === id;
-                  return (
-                    <th
-                      key={col.name}
-                      data-live-cell={id}
-                      className={cn(
-                        'whitespace-nowrap px-3 py-2 font-medium transition-colors duration-300',
-                        highlighted && 'bg-[#1A5F3D]/25 text-[#FFFFFF]'
-                      )}
-                    >
-                      <div className="flex items-center gap-1.5">
-                        <span>{col.name}</span>
-                        <span className="text-[10px] text-[#52525B]">{col.type}</span>
-                      </div>
-                    </th>
-                  );
-                })}
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[#1B1B1B]">
-              {displayRows.map((row, rowIdx) => {
-                const isRevealed = rowIdx < revealedRows || !isBusy;
-                return (
-                  <tr
-                    key={rowIdx}
-                    className={cn(
-                      'transition-all duration-300',
-                      isRevealed ? 'opacity-100 translate-y-0' : 'opacity-20 translate-y-1'
+      {/* Main Live Stage */}
+      <div className="relative min-h-[156px] bg-[#080808] p-3.5 font-mono text-xs">
+        {activeTab === 'logs' ? (
+          <div className="flex items-start gap-2 text-[#A1A1AA]">
+            <Terminal className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#67B98B]" />
+            <span>
+              {activity?.message ?? 'Ready. Ask Julia anything about your database.'}
+            </span>
+          </div>
+        ) : activity?.phase === 'thinking' && !fullSql ? (
+          /* Realistic Database Select -> Table Scanning Animation */
+          <div className="space-y-3 font-sans">
+            <div className="flex flex-wrap items-center gap-2">
+              <div
+                className={cn(
+                  'inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-all duration-300',
+                  dbSelected
+                    ? 'border-[#67B98B]/60 bg-[#1A5F3D]/25 text-[#FFFFFF]'
+                    : 'border-[#2A2A2A] bg-[#141414] text-[#D4D4D8] scale-[1.03]'
+                )}
+              >
+                <Database className="h-3.5 w-3.5 text-[#67B98B]" />
+                <span>{databaseName || 'PostgreSQL'}</span>
+              </div>
+              <div className="flex flex-1 items-center gap-2 rounded-lg border border-[#242424] bg-[#111111] px-3 py-1.5 text-xs text-[#A1A1AA]">
+                <Search className="h-3.5 w-3.5 text-[#67B98B] animate-pulse" />
+                <span>
+                  {dbSelected
+                    ? `Scanning ${databaseName || 'PostgreSQL'} tables...`
+                    : 'Selecting database...'}
+                </span>
+              </div>
+            </div>
+            <div
+              className={cn(
+                'flex flex-wrap gap-2 transition-all duration-300',
+                dbSelected ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-1'
+              )}
+            >
+              {SAMPLE_TABLES.map((tbl, idx) => (
+                <div
+                  key={tbl}
+                  className={cn(
+                    'inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] transition-all duration-300',
+                    idx === scanIndex
+                      ? 'border-[#67B98B]/60 bg-[#1A5F3D]/25 text-[#FFFFFF] scale-[1.03]'
+                      : 'border-[#222222] bg-[#111111] text-[#71717A]'
+                  )}
+                >
+                  <Table2 className="h-3 w-3 text-[#67B98B]" />
+                  <span>{tbl}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        ) : sqlLines.length > 0 ? (
+          /* Live Typing SQL Animation */
+          <div className="space-y-0.5">
+            {sqlLines.map((line, i) => {
+              const isLastLine = i === sqlLines.length - 1;
+              return (
+                <div key={i} className="flex gap-3">
+                  <span className="w-4 shrink-0 select-none text-right text-[#52525B]">
+                    {i + 1}
+                  </span>
+                  <span className="whitespace-pre-wrap break-all text-[#E4E4E7]">
+                    {line}
+                    {isLastLine && (isTyping || isBusy) && (
+                      <span className="ml-0.5 inline-block h-3.5 w-1.5 translate-y-0.5 bg-[#67B98B] animate-pulse" />
                     )}
-                  >
-                    {displayCols.map((col, colIdx) => {
-                      const cellId = `cell-${rowIdx}-${colIdx}`;
-                      const isTarget = activeTargetId === cellId;
-                      const val = row[col.name];
-                      return (
-                        <td
-                          key={col.name}
-                          data-live-cell={cellId}
-                          className={cn(
-                            'max-w-[200px] truncate whitespace-nowrap px-3 py-2 text-[#E4E4E7] transition-colors duration-300',
-                            isTarget &&
-                              'rounded bg-[#1A5F3D]/30 text-[#FFFFFF] ring-1 ring-[#67B98B]/60'
-                          )}
-                        >
-                          {val === null || val === undefined ? (
-                            <span className="text-[#52525B] italic">null</span>
-                          ) : (
-                            String(val)
-                          )}
-                        </td>
-                      );
-                    })}
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-          {displayResults.rowCount > displayRows.length && (
-            <p className="mt-2 px-3 text-[11px] text-[#71717A]">
-              Showing {displayRows.length} of {displayResults.rowCount} rows in live view
-            </p>
-          )}
-        </div>
-      ) : (
-        <div className="flex items-center gap-3 px-4 py-4 text-xs text-[#A1A1AA]">
-          <Database className="h-4 w-4 shrink-0 text-[#67B98B]" />
-          <span>
-            {databaseName ? `${databaseName}: ` : ''}
-            {activity.message}
-          </span>
-        </div>
-      )}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        ) : (
+          <div className="flex h-[120px] items-center justify-center font-sans text-xs text-[#52525B]">
+            Ask Julia a question to watch her work on your database in real time.
+          </div>
+        )}
 
-      {/* GPU-composited animated AI cursor (zero heavy JS animation loop) */}
+        {/* Bottom-right live status pill */}
+        {activity && activity.phase !== 'idle' && (
+          <div className="pointer-events-none absolute bottom-2.5 right-3 inline-flex items-center gap-1.5 rounded-lg border border-[#262626] bg-[#121212]/95 px-2.5 py-1 font-sans text-[11px] text-[#D4D4D8] shadow">
+            {isError ? (
+              <AlertCircle className="h-3 w-3 text-[#F87171]" />
+            ) : isBusy ? (
+              <Database className="h-3 w-3 text-[#67B98B] animate-pulse" />
+            ) : (
+              <CheckCircle2 className="h-3 w-3 text-[#67B98B]" />
+            )}
+            <span>
+              {isError
+                ? 'Query error'
+                : activity.phase === 'thinking'
+                  ? 'Searching database...'
+                  : isBusy
+                    ? 'Running query...'
+                    : 'Done'}
+            </span>
+          </div>
+        )}
+      </div>
+
+      {/* Animated Julia Cursor */}
       <div
         aria-hidden="true"
         className={cn(
           'pointer-events-none absolute left-0 top-0 z-20 transition-all duration-500 ease-out',
-          cursor.visible ? 'opacity-100' : 'opacity-0'
+          cursor.visible && activity && activity.phase !== 'idle'
+            ? 'opacity-100'
+            : 'opacity-0'
         )}
         style={{
           transform: `translate3d(${cursor.x}px, ${cursor.y}px, 0)`,
@@ -324,8 +327,8 @@ export function LiveWorkspaceStage({
           <span className="absolute -left-2 -top-2 h-5 w-5 rounded-full bg-[#67B98B]/40 animate-ping" />
         )}
         <svg
-          width="18"
-          height="18"
+          width="16"
+          height="16"
           viewBox="0 0 24 24"
           fill="none"
           className={cn(
@@ -341,7 +344,7 @@ export function LiveWorkspaceStage({
             strokeLinejoin="round"
           />
         </svg>
-        <span className="ml-3 -mt-1 inline-block rounded-full border border-[#67B98B]/50 bg-[#0A0A0A]/95 px-2 py-0.5 text-[10px] font-medium text-[#67B98B] shadow-sm">
+        <span className="ml-3 -mt-1 inline-block rounded-full border border-[#67B98B]/50 bg-[#0A0A0A]/95 px-1.5 py-0.5 text-[9px] font-medium text-[#67B98B]">
           Julia
         </span>
       </div>
