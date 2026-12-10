@@ -102,13 +102,20 @@ export async function POST(req: Request) {
           columns.length > 0
             ? columns
             : [
-                { name: 'command', type: 'text' },
+                { name: 'action', type: 'text' },
+                { name: 'status', type: 'text' },
                 { name: 'affected_rows', type: 'integer' },
               ],
         rows:
           columns.length > 0
             ? rows
-            : [{ command: pgRes.command, affected_rows: pgRes.rowCount ?? 0 }],
+            : [
+                {
+                  action: (pgRes.command || 'OK').toUpperCase(),
+                  status: pgRes.command || 'OK',
+                  affected_rows: pgRes.rowCount ?? 0,
+                },
+              ],
         rowCount: columns.length > 0 ? pgRes.rows.length : 1,
         affectedRows: pgRes.rowCount ?? 0,
         executionTimeMs,

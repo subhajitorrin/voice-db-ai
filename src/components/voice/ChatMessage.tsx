@@ -1,13 +1,78 @@
 'use client';
 
 import React, { useMemo, useState } from 'react';
-import { Code2, Download, Mic, ShieldCheck, Sparkles, User } from 'lucide-react';
-import type { AssistantMessage } from '@/types';
-import { formatINR } from '@/lib/utils';
+import {
+  CheckCircle2,
+  Code2,
+  Download,
+  Mic,
+  ShieldCheck,
+  Sparkles,
+  User,
+} from 'lucide-react';
+import type { AssistantMessage, QueryResultSet } from '@/types';
+import { formatMoney } from '@/lib/utils';
 import { SQLCodeBlock } from '@/components/ui/SQLCodeBlock';
-import { QueryResultsTable } from '@/components/ui/QueryResultsTable';
+import {
+  formatCellValue,
+  formatColumnLabel,
+  MONEY_COLUMN_HINT,
+  QueryResultsTable,
+} from '@/components/ui/QueryResultsTable';
 
-const MONEY_COL_HINT = /(amount|revenue|price|total|inr)/i;
+function parseWriteActionSummary(
+  results: QueryResultSet | undefined
+): { label: string; detail: string } | null {
+  if (!results || results.rows.length !== 1) return null;
+  const row = results.rows[0];
+  const colNames = new Set(results.columns.map((c) => c.name));
+  if (!colNames.has('affected_rows') && !colNames.has('action')) return null;
+
+  const rawStatus = String(row.status ?? row.action ?? '');
+  const cmd = String(row.action ?? rawStatus.split(' ')[0] ?? '').toUpperCase();
+  const count = typeof row.affected_rows === 'number' ? row.affected_rows : 0;
+
+  if (cmd === 'INSERT') {
+    return {
+      label: `Added ${count} ${count === 1 ? 'record' : 'records'}`,
+      detail: 'New data was saved to your PostgreSQL database.',
+    };
+  }
+  if (cmd === 'CREATE') {
+    return {
+      label: 'Table created',
+      detail: 'Your new table is ready in PostgreSQL.',
+    };
+  }
+  if (cmd === 'UPDATE') {
+    return {
+      label: `Updated ${count} ${count === 1 ? 'record' : 'records'}`,
+      detail: 'Matching rows were updated.',
+    };
+  }
+  if (cmd === 'DELETE') {
+    return {
+      label: `Deleted ${count} ${count === 1 ? 'record' : 'records'}`,
+      detail: 'Approved records were removed.',
+    };
+  }
+  if (cmd === 'DROP') {
+    return {
+      label: 'Table removed',
+      detail: 'The selected table was dropped.',
+    };
+  }
+  if (cmd === 'ALTER') {
+    return {
+      label: 'Table updated',
+      detail: 'Schema changes were applied.',
+    };
+  }
+  return {
+    label: 'Action completed',
+    detail: rawStatus || 'Completed successfully.',
+  };
+}
 
 export function ChatMessage({
   message,
@@ -20,29 +85,52 @@ export function ChatMessage({
 }) {
   const [showSql, setShowSql] = useState(false);
 
+  const writeSummary = useMemo(
+    () => parseWriteActionSummary(message.results),
+    [message.results]
+  );
+
+  // Clean multi-row summary highlights (always skip ID columns!)
   const highlights = useMemo(() => {
-    if (!message.results || message.results.rows.length === 0) return null;
+    if (writeSummary || !message.results || message.results.rows.length <= 1) return null;
     const { columns, rows } = message.results;
     const firstRow = rows[0];
-    const labelCol = columns.find((c) => c.type === 'varchar')?.name ?? columns[0]?.name;
-    const moneyCol = columns.find((c) => MONEY_COL_HINT.test(c.name))?.name;
+
+    const labelCol =
+      columns.find(
+        (c) =>
+          !/(^id$|_id$|uuid)/i.test(c.name) &&
+          typeof firstRow[c.name] === 'string' &&
+          !/@/.test(String(firstRow[c.name]))
+      )?.name ??
+      columns.find((c) => !/(^id$|_id$|uuid)/i.test(c.name) && typeof firstRow[c.name] === 'string')
+        ?.name;
+
+    const moneyCol = columns.find(
+      (c) => MONEY_COLUMN_HINT.test(c.name) && !/(^id$|_id$)/i.test(c.name)
+    )?.name;
     const numCol =
-      moneyCol ?? columns.find((c) => c.type === 'integer' || c.type === 'bigint')?.name;
+      moneyCol ??
+      columns.find(
+        (c) => !/(^id$|_id$)/i.test(c.name) && typeof firstRow[c.name] === 'number'
+      )?.name;
 
     const topLabel = labelCol ? String(firstRow[labelCol] ?? '') : '';
     const topVal = numCol && typeof firstRow[numCol] === 'number' ? Number(firstRow[numCol]) : null;
 
     const items: { label: string; value: string }[] = [];
-    if (topLabel) items.push({ label: 'Top Result', value: topLabel });
+    if (topLabel) items.push({ label: '#1 Top Match', value: topLabel });
     if (topVal !== null) {
       items.push({
-        label: moneyCol ? 'Highest Amount' : 'Top Value',
-        value: moneyCol ? formatINR(topVal) : topVal.toLocaleString('en-IN'),
+        label: moneyCol ? formatColumnLabel(moneyCol) : 'Top Value',
+        value: moneyCol
+          ? formatMoney(topVal)
+          : topVal.toLocaleString('en-US', { maximumFractionDigits: 2 }),
       });
     }
-    items.push({ label: 'Records Found', value: `${rows.length}` });
+    items.push({ label: 'Total Results', value: `${rows.length} rows` });
     return items;
-  }, [message.results]);
+  }, [message.results, writeSummary]);
 
   if (message.role === 'user') {
     return (
@@ -65,6 +153,14 @@ export function ChatMessage({
   }
 
   const isVoiceResultCard = message.inputMode === 'voice';
+  const isSingleRecord =
+    !writeSummary && message.results && message.results.rows.length === 1;
+  const singleRow = isSingleRecord ? message.results!.rows[0] : null;
+  const singleDisplayCols = isSingleRecord
+    ? message.results!.columns.filter(
+        (c) => !/(^id$|_id$)/i.test(c.name) || message.results!.columns.length === 1
+      )
+    : [];
 
   return (
     <div className="flex items-start gap-3">
@@ -79,15 +175,52 @@ export function ChatMessage({
           isVoiceResultCard ? '' : 'rounded-tl-sm'
         }`}
       >
-        {/* Plain-English Summary */}
-        <div className="space-y-1.5">
-          <p className="text-sm leading-relaxed text-[#F5F7FA]">{message.content}</p>
-          {message.insightNote && (
-            <p className="text-xs text-[#929BAB]">{message.insightNote}</p>
-          )}
-        </div>
+        {/* 1. Write Action Success Card (replaces raw INSERT 0 5 tables!) */}
+        {writeSummary ? (
+          <div className="flex items-start gap-3 rounded-xl border border-[#32C48D]/25 bg-[#32C48D]/8 p-3.5">
+            <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-[#32C48D]" />
+            <div className="space-y-0.5">
+              <p className="text-sm font-semibold text-[#F5F7FA]">{writeSummary.label}</p>
+              <p className="text-xs text-[#C4D3CE]">
+                {message.content || writeSummary.detail}
+              </p>
+            </div>
+          </div>
+        ) : (
+          <div className="space-y-1">
+            <p className="text-sm leading-relaxed text-[#F5F7FA]">{message.content}</p>
+            {message.insightNote && (
+              <p className="text-xs text-[#929BAB]">{message.insightNote}</p>
+            )}
+          </div>
+        )}
 
-        {/* Non-Technical Key Highlights */}
+        {/* 2. Single-Record Spotlight Card (No repetitive 3 KPI boxes + 1-row table!) */}
+        {isSingleRecord && singleRow && (
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+            {singleDisplayCols.map((col) => {
+              const raw = singleRow[col.name];
+              const isMoney = MONEY_COLUMN_HINT.test(col.name);
+              return (
+                <div
+                  key={col.name}
+                  className="rounded-xl border border-[#242C3A] bg-[#0D1017] px-3.5 py-2.5"
+                >
+                  <p className="text-[11px] text-[#929BAB]">{formatColumnLabel(col.name)}</p>
+                  <p
+                    className={`mt-0.5 truncate text-sm font-semibold ${
+                      isMoney ? 'text-[#32C48D]' : 'text-[#F5F7FA]'
+                    }`}
+                  >
+                    {formatCellValue(col.name, raw)}
+                  </p>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        {/* 3. Multi-Row Highlights + Ranked Visual Table */}
         {highlights && (
           <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
             {highlights.map((h) => (
@@ -102,33 +235,32 @@ export function ChatMessage({
           </div>
         )}
 
+        {!writeSummary && !isSingleRecord && message.results && (
+          <QueryResultsTable result={message.results} compact pageSize={6} showExports={false} />
+        )}
+
         {/* Mutation Safety Prompt */}
         {message.sqlStatus === 'pending_confirmation' && onConfirmMutation && (
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#F5B84B]/30 bg-[#F5B84B]/8 p-3.5">
             <div className="flex items-center gap-2 text-xs text-[#F5B84B]">
               <ShieldCheck className="h-4 w-4 shrink-0" />
-              <span>Please confirm before updating your records.</span>
+              <span>Please confirm before applying this deletion.</span>
             </div>
             <button
               type="button"
               onClick={() => onConfirmMutation(message)}
               className="rounded-lg bg-[#F5B84B] px-3.5 py-1.5 text-xs font-semibold text-[#090B10] hover:bg-[#e5a83b]"
             >
-              Confirm update
+              Review &amp; Approve
             </button>
           </div>
-        )}
-
-        {/* Clean Visual Results Table */}
-        {message.results && (
-          <QueryResultsTable result={message.results} compact pageSize={5} showExports={false} />
         )}
 
         {/* Minimal Footer Actions */}
         {(message.results || message.sql) && (
           <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
             <div>
-              {message.results && onExportMessage && (
+              {!writeSummary && message.results && onExportMessage && (
                 <button
                   type="button"
                   onClick={() => onExportMessage(message)}

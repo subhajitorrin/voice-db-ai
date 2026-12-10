@@ -12,11 +12,23 @@ export function createId(prefix: string): string {
   return `${prefix}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
-export function formatINR(amount: number): string {
-  return new Intl.NumberFormat('en-IN', {
+export function formatMoney(amount: number): string {
+  const hasDecimals = Math.abs(amount % 1) > 0.001;
+  return new Intl.NumberFormat('en-US', {
     style: 'currency',
-    currency: 'INR',
-    maximumFractionDigits: 0,
+    currency: 'USD',
+    minimumFractionDigits: hasDecimals ? 2 : 0,
+    maximumFractionDigits: 2,
+  }).format(amount);
+}
+
+export function formatINR(amount: number): string {
+  const hasDecimals = Math.abs(amount % 1) > 0.001;
+  return new Intl.NumberFormat('en-US', {
+    style: 'currency',
+    currency: 'USD',
+    minimumFractionDigits: hasDecimals ? 2 : 0,
+    maximumFractionDigits: 2,
   }).format(amount);
 }
 

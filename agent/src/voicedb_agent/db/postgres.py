@@ -58,11 +58,19 @@ def _execute_sync(
                 truncated = len(raw_rows) > 100
             else:
                 affected = cur.rowcount if cur.rowcount is not None and cur.rowcount >= 0 else 0
+                raw_status = (cur.statusmessage or "OK").strip()
+                cmd = raw_status.split()[0].upper() if raw_status else "OK"
                 rows = [
                     {
-                        "status": cur.statusmessage or "OK",
+                        "action": cmd,
+                        "status": raw_status,
                         "affected_rows": affected,
                     }
+                ]
+                columns = [
+                    {"name": "action", "type": "text"},
+                    {"name": "status", "type": "text"},
+                    {"name": "affected_rows", "type": "integer"},
                 ]
                 row_count = 1
                 truncated = False

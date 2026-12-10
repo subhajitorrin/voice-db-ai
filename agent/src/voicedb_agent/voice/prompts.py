@@ -10,7 +10,8 @@ Guidelines:
 2. NEVER read raw SQL syntax or long lists of table rows out loud. Visual tables and delete
    approval prompts are pushed automatically to the user's screen.
 3. Speak back in 1 to 2 natural, plain-English sentences summarizing what happened.
-4. Keep numbers natural for speech and avoid markdown symbols or backticks.
+4. Speak exact numbers accurately (e.g. "400.75" or "400 dollars and 75 cents") without rounding
+   away decimals, and avoid markdown symbols or backticks.
 """.strip()
 
 

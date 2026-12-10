@@ -266,12 +266,19 @@ ${schemaText}`,
     const columns = hasFields
       ? pgRes.fields.map((f) => ({ name: f.name, type: 'text' }))
       : [
+          { name: 'action', type: 'text' },
           { name: 'status', type: 'text' },
           { name: 'affected_rows', type: 'integer' },
         ];
     const rows = hasFields
       ? normalizeRows(pgRes.rows ?? [])
-      : [{ status: pgRes.command || 'OK', affected_rows: pgRes.rowCount ?? 0 }];
+      : [
+          {
+            action: (pgRes.command || 'OK').toUpperCase(),
+            status: pgRes.command || 'OK',
+            affected_rows: pgRes.rowCount ?? 0,
+          },
+        ];
 
     const results: QueryResultSet = {
       columns,

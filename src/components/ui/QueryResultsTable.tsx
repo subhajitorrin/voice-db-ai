@@ -4,22 +4,23 @@ import React, { useMemo, useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
-  ArrowUpDown,
   ChevronLeft,
   ChevronRight,
   Download,
 } from 'lucide-react';
 import type { QueryResultSet } from '@/types';
-import { cn, downloadBlob, formatINR, rowsToCSV } from '@/lib/utils';
+import { cn, downloadBlob, formatMoney, rowsToCSV } from '@/lib/utils';
 import { useApp } from '@/context/app-context';
 
-const MONEY_COLUMN_HINT = /(amount|revenue|price|total|inr|cost|spend|monthly_inr)/i;
+export const MONEY_COLUMN_HINT = /(amount|revenue|price|total|inr|usd|cost|spend|sales|balance|salary)/i;
 
 const FRIENDLY_LABELS: Record<string, string> = {
+  id: 'ID',
   name: 'Name',
   country: 'Country',
   orders: 'Orders',
-  revenue: 'Total Spent',
+  revenue: 'Total Revenue',
+  total_revenue: 'Total Revenue',
   total_amount: 'Order Total',
   stock_quantity: 'Stock Left',
   price: 'Price',
@@ -27,13 +28,13 @@ const FRIENDLY_LABELS: Record<string, string> = {
   payment_status: 'Status',
   created_at: 'Date',
   customer: 'Customer',
-  month: 'Month',
-  area: 'Area',
-  what_it_tracks: 'What It Tracks',
-  records: 'Total Records',
+  table_name: 'Table',
+  table_schema: 'Schema',
+  approx_rows: 'Rows',
+  email: 'Email',
 };
 
-function formatColumnLabel(col: string): string {
+export function formatColumnLabel(col: string): string {
   if (FRIENDLY_LABELS[col]) return FRIENDLY_LABELS[col];
   return col
     .split('_')
@@ -41,9 +42,22 @@ function formatColumnLabel(col: string): string {
     .join(' ');
 }
 
+export function formatCellValue(colName: string, raw: unknown): string {
+  if (raw === null || raw === undefined) return '—';
+  if (typeof raw === 'number') {
+    if (MONEY_COLUMN_HINT.test(colName) && !/(^id$|_id$)/i.test(colName)) {
+      return formatMoney(raw);
+    }
+    if (colName === 'stock_quantity') return `${raw} left`;
+    if (/(^id$|_id$)/i.test(colName)) return String(raw);
+    return raw.toLocaleString('en-US', { maximumFractionDigits: 2 });
+  }
+  return String(raw);
+}
+
 export function QueryResultsTable({
   result,
-  pageSize = 6,
+  pageSize = 8,
   compact = false,
   exportName = 'voicedb_results',
   showExports = true,
@@ -60,6 +74,27 @@ export function QueryResultsTable({
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
   const [page, setPage] = useState(1);
   const { pushToast } = useApp();
+
+  // Detect primary numeric metric column to render subtle visual comparison bars
+  const primaryMetric = useMemo(() => {
+    const moneyCol = result.columns.find(
+      (c) => MONEY_COLUMN_HINT.test(c.name) && !/(^id$|_id$)/i.test(c.name)
+    )?.name;
+    const candidate =
+      moneyCol ??
+      result.columns.find(
+        (c) =>
+          !/(^id$|_id$)/i.test(c.name) &&
+          result.rows.some((r) => typeof r[c.name] === 'number')
+      )?.name;
+
+    if (!candidate || result.rows.length < 2) return null;
+    const vals = result.rows
+      .map((r) => (typeof r[candidate] === 'number' ? Number(r[candidate]) : 0))
+      .filter((n) => n > 0);
+    const max = Math.max(0, ...vals);
+    return max > 0 ? { col: candidate, max } : null;
+  }, [result.columns, result.rows]);
 
   const sortedRows = useMemo(() => {
     if (!sortCol) return result.rows;
@@ -80,7 +115,8 @@ export function QueryResultsTable({
 
   const totalPages = Math.max(1, Math.ceil(sortedRows.length / pageSize));
   const safePage = Math.min(page, totalPages);
-  const pagedRows = sortedRows.slice((safePage - 1) * pageSize, safePage * pageSize);
+  const startOffset = (safePage - 1) * pageSize;
+  const pagedRows = sortedRows.slice(startOffset, startOffset + pageSize);
 
   const toggleSort = (colName: string) => {
     if (sortCol === colName) {
@@ -135,6 +171,9 @@ export function QueryResultsTable({
         <table className="w-full border-collapse text-left text-xs">
           <thead>
             <tr className="border-b border-[#242C3A] bg-[#121722]/70">
+              {result.rows.length > 1 && (
+                <th className="w-10 px-3 py-2.5 text-[11px] font-medium text-[#6E788B]">#</th>
+              )}
               {result.columns.map((col) => (
                 <th
                   key={col.name}
@@ -146,18 +185,15 @@ export function QueryResultsTable({
                   <button
                     type="button"
                     onClick={() => toggleSort(col.name)}
-                    className="inline-flex items-center gap-1.5 hover:text-[#F5F7FA] transition-colors"
+                    className="group inline-flex items-center gap-1 hover:text-[#F5F7FA] transition-colors"
                   >
                     <span>{formatColumnLabel(col.name)}</span>
-                    {sortCol === col.name ? (
-                      sortDir === 'asc' ? (
+                    {sortCol === col.name &&
+                      (sortDir === 'asc' ? (
                         <ArrowUp className="h-3 w-3 text-[#8B7CFF]" />
                       ) : (
                         <ArrowDown className="h-3 w-3 text-[#8B7CFF]" />
-                      )
-                    ) : (
-                      <ArrowUpDown className="h-3 w-3 opacity-35" />
-                    )}
+                      ))}
                   </button>
                 </th>
               ))}
@@ -166,26 +202,29 @@ export function QueryResultsTable({
           <tbody className="divide-y divide-[#242C3A]/60">
             {pagedRows.map((row, idx) => (
               <tr key={idx} className="transition-colors hover:bg-[#171D29]/45">
+                {result.rows.length > 1 && (
+                  <td className="px-3 py-2.5 font-mono text-[11px] text-[#6E788B]">
+                    {startOffset + idx + 1}
+                  </td>
+                )}
                 {result.columns.map((col) => {
                   const raw = row[col.name];
-                  const isMoney =
-                    typeof raw === 'number' &&
-                    MONEY_COLUMN_HINT.test(col.name) &&
-                    !col.name.includes('id');
+                  const formatted = formatCellValue(col.name, raw);
+                  const isMetric = primaryMetric?.col === col.name && typeof raw === 'number';
+                  const barPct =
+                    isMetric && primaryMetric
+                      ? Math.max(6, Math.min(100, Math.round((Number(raw) / primaryMetric.max) * 100)))
+                      : 0;
 
-                  let display: React.ReactNode =
-                    raw === null || raw === undefined ? '—' : String(raw);
+                  let display: React.ReactNode = formatted;
 
-                  if (isMoney && typeof raw === 'number') {
-                    display = (
-                      <span className="font-medium tabular-nums text-[#F5F7FA]">
-                        {formatINR(raw)}
-                      </span>
-                    );
-                  } else if (col.name.includes('status')) {
+                  if (col.name.includes('status')) {
                     const statusVal = String(raw).toLowerCase();
                     const pillClass =
-                      statusVal === 'delivered' || statusVal === 'captured' || statusVal === 'active'
+                      statusVal === 'delivered' ||
+                      statusVal === 'captured' ||
+                      statusVal === 'active' ||
+                      statusVal === 'completed'
                         ? 'bg-[#32C48D]/12 text-[#32C48D] border-[#32C48D]/25'
                         : statusVal === 'cancelled' || statusVal === 'failed'
                         ? 'bg-[#F06B75]/12 text-[#F06B75] border-[#F06B75]/25'
@@ -200,22 +239,23 @@ export function QueryResultsTable({
                         {String(raw)}
                       </span>
                     );
-                  } else if (col.name === 'stock_quantity' && typeof raw === 'number') {
+                  } else if (isMetric) {
                     display = (
-                      <span
-                        className={cn(
-                          'font-medium tabular-nums',
-                          raw < 10 ? 'text-[#F5B84B]' : 'text-[#F5F7FA]'
-                        )}
-                      >
-                        {raw} left
-                      </span>
+                      <div className="min-w-[110px] space-y-1">
+                        <span className="font-semibold tabular-nums text-[#F5F7FA]">
+                          {formatted}
+                        </span>
+                        <div className="h-1 w-full overflow-hidden rounded-full bg-[#171D29]">
+                          <div
+                            className="h-full rounded-full bg-[#8B7CFF]"
+                            style={{ width: `${barPct}%` }}
+                          />
+                        </div>
+                      </div>
                     );
                   } else if (typeof raw === 'number') {
                     display = (
-                      <span className="tabular-nums text-[#F5F7FA]">
-                        {raw.toLocaleString('en-IN')}
-                      </span>
+                      <span className="tabular-nums text-[#E2E6EF]">{formatted}</span>
                     );
                   }
 
