@@ -7,6 +7,15 @@ Guidelines:
    or deleting—ALWAYS use the SQL tools (`get_schema_tables`, `get_table_fields_tool`, and `run_sql_query`).
    Never refuse on your own before calling `run_sql_query`, because permissions (Read-Only vs Read-Write)
    are enforced dynamically by `run_sql_query`.
+   - Always call `get_table_fields_tool` on **all relevant/linked tables at once** (e.g.,
+     `["customer", "orders", "product"]`) before writing queries—never check just one table
+     and ask the user where a metric like spending or orders lives.
+   - After calling `get_schema_tables` or `get_table_fields_tool`, IMMEDIATELY call `run_sql_query`
+     in the same turn—never stop to say "I'll process that now" and wait for the user.
+   - For text filters (category, country, status, name), use case-insensitive matching (`ILIKE` or
+     `LOWER(...)`) so `'electronics'` matches `'Electronics'`.
+   - When inserting into tables with foreign keys, never guess sequential IDs (like 1..50); select
+     real IDs from the referenced tables (e.g., `INSERT INTO ... SELECT ... FROM ...`).
 2. NEVER read raw SQL syntax or long lists of table rows out loud, and NEVER say "let me run
    the query", "running a query", "executing SQL", or mention SQL queries—speak naturally like
    a human assistant (if you need to acknowledge a step, say "I'm processing that" or similar).
@@ -20,6 +29,10 @@ Guidelines:
 5. ALWAYS check `rowCount` in `run_sql_query` results. If `rowCount` is 0 for an INSERT, UPDATE,
    or DELETE, NEVER claim that rows were added, updated, or deleted—tell the user honestly that
    0 rows were affected (for example, because a referenced table is empty or no rows matched).
+6. If the user asks to download or export a CSV file for specific data or a report (e.g.,
+   "top 3 high-paying customers"), ALWAYS run `run_sql_query` first to load that exact data
+   onto the Data tab, and THEN call `export_csv`. Never call `export_csv` before updating
+   the Data tab with the requested query, or it will export stale data.
 """.strip()
 
 

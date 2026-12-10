@@ -79,6 +79,7 @@ export function VoiceProvider({ children }: { children: React.ReactNode }) {
   const [orbState, setOrbState] = useState<VoiceOrbState>('idle');
   const [durationSec, setDurationSec] = useState(0);
   const [responseLatencyMs, setResponseLatencyMs] = useState<number | null>(null);
+  const latencySamplesRef = useRef<number[]>([]);
   const [agentBands, setAgentBands] = useState<FiveBands>(ZERO_BANDS);
   const thinkingStartRef = useRef<number | null>(null);
   const [audioOutputEnabled, setAudioOutputEnabled] = useState(true);
@@ -652,7 +653,13 @@ export function VoiceProvider({ children }: { children: React.ReactNode }) {
           } else if (ev.type === 'agent_state') {
             if (ev.state === 'speaking') {
               if (thinkingStartRef.current !== null) {
-                setResponseLatencyMs(Math.round(performance.now() - thinkingStartRef.current));
+                const sample = Math.round(performance.now() - thinkingStartRef.current);
+                latencySamplesRef.current.push(sample);
+                const avg = Math.round(
+                  latencySamplesRef.current.reduce((a, b) => a + b, 0) /
+                    latencySamplesRef.current.length
+                );
+                setResponseLatencyMs(avg);
                 thinkingStartRef.current = null;
               }
               setOrbState('speaking');

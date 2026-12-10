@@ -68,6 +68,11 @@ export function VoiceOrb({
             ? 'Julia · Initializing...'
             : `Julia · ${formatTimerSeconds(durationSec)}`}
         </span>
+        {sessionActive && responseLatencyMs !== null && (
+          <span className="ml-1 rounded-full bg-[#23784F]/20 px-2 py-0.5 text-[10px] font-medium text-[#4ADE80]">
+            Avg {responseLatencyMs}ms
+          </span>
+        )}
       </div>
 
       {/* 7-Dots Audio-Reactive Visualizer */}
