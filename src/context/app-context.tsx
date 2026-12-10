@@ -1,19 +1,43 @@
 'use client';
 
-import React, { createContext, useCallback, useContext, useMemo, useState } from 'react';
-import { INITIAL_CONVERSATIONS, INITIAL_DATABASES } from '@/data/acme-commerce';
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+import {
+  ACME_SCHEMA_TABLES,
+  INITIAL_CONVERSATIONS,
+  INITIAL_DATABASES,
+} from '@/data/acme-commerce';
 import type {
   ConversationSession,
   DatabaseConnection,
   SecuritySettings,
+  TableSchema,
   ToastNotification,
   VoiceSettings,
 } from '@/types';
 import { createId } from '@/lib/utils';
 
+const STORAGE_KEYS = {
+  databases: 'voicedb.connections.v1',
+  activeDbId: 'voicedb.activeDbId.v1',
+  conversations: 'voicedb.sessions.v1',
+  voiceSettings: 'voicedb.voiceSettings.v1',
+  securitySettings: 'voicedb.securitySettings.v1',
+};
+
 interface AppContextValue {
   databases: DatabaseConnection[];
   activeDatabase: DatabaseConnection;
+  activeSchemaTables: TableSchema[];
+  schemaLoading: boolean;
+  refreshActiveSchema: () => Promise<void>;
   setActiveDatabaseId: (id: string) => void;
   addDatabase: (db: DatabaseConnection) => void;
   removeDatabase: (id: string) => void;
@@ -43,6 +67,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [conversations, setConversations] = useState<ConversationSession[]>(INITIAL_CONVERSATIONS);
   const [pendingSqlForEditor, setPendingSqlForEditor] = useState<string | null>(null);
   const [toasts, setToasts] = useState<ToastNotification[]>([]);
+  const [schemaMap, setSchemaMap] = useState<Record<string, TableSchema[]>>({});
+  const [schemaLoading, setSchemaLoading] = useState(false);
 
   const [voiceSettings, setVoiceSettings] = useState<VoiceSettings>({
     voiceId: 'aria',
@@ -60,6 +86,136 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     maskSensitiveColumns: true,
     sessionTimeoutMinutes: 60,
   });
+
+  const hydratedRef = useRef(false);
+  const fetchedDbIdsRef = useRef<Set<string>>(new Set());
+
+  // Hydrate from localStorage on client mount
+  useEffect(() => {
+    let active = true;
+    Promise.resolve().then(() => {
+      if (!active || typeof window === 'undefined') return;
+      try {
+        const savedDbs = localStorage.getItem(STORAGE_KEYS.databases);
+        if (savedDbs) {
+          const parsed = JSON.parse(savedDbs) as DatabaseConnection[];
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            setDatabases(parsed);
+          }
+        }
+        const savedActiveId = localStorage.getItem(STORAGE_KEYS.activeDbId);
+        if (savedActiveId) setActiveDatabaseId(savedActiveId);
+
+        const savedConvs = localStorage.getItem(STORAGE_KEYS.conversations);
+        if (savedConvs) {
+          const parsed = JSON.parse(savedConvs) as ConversationSession[];
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            setConversations(parsed);
+          }
+        }
+
+        const savedVoice = localStorage.getItem(STORAGE_KEYS.voiceSettings);
+        if (savedVoice) {
+          setVoiceSettings((prev) => ({ ...prev, ...JSON.parse(savedVoice) }));
+        }
+
+        const savedSec = localStorage.getItem(STORAGE_KEYS.securitySettings);
+        if (savedSec) {
+          setSecuritySettings((prev) => ({ ...prev, ...JSON.parse(savedSec) }));
+        }
+      } catch {
+        // Ignore corrupted localStorage payloads
+      } finally {
+        hydratedRef.current = true;
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Persist changes to localStorage
+  useEffect(() => {
+    if (!hydratedRef.current || typeof window === 'undefined') return;
+    try {
+      localStorage.setItem(STORAGE_KEYS.databases, JSON.stringify(databases));
+    } catch {
+      // ignore quota errors
+    }
+  }, [databases]);
+
+  useEffect(() => {
+    if (!hydratedRef.current || typeof window === 'undefined') return;
+    localStorage.setItem(STORAGE_KEYS.activeDbId, activeDatabaseId);
+  }, [activeDatabaseId]);
+
+  useEffect(() => {
+    if (!hydratedRef.current || typeof window === 'undefined') return;
+    try {
+      localStorage.setItem(STORAGE_KEYS.conversations, JSON.stringify(conversations));
+    } catch {
+      // ignore quota errors
+    }
+  }, [conversations]);
+
+  useEffect(() => {
+    if (!hydratedRef.current || typeof window === 'undefined') return;
+    localStorage.setItem(STORAGE_KEYS.voiceSettings, JSON.stringify(voiceSettings));
+  }, [voiceSettings]);
+
+  useEffect(() => {
+    if (!hydratedRef.current || typeof window === 'undefined') return;
+    localStorage.setItem(STORAGE_KEYS.securitySettings, JSON.stringify(securitySettings));
+  }, [securitySettings]);
+
+  const activeDatabase = useMemo(
+    () => databases.find((d) => d.id === activeDatabaseId) ?? databases[0],
+    [databases, activeDatabaseId]
+  );
+
+  const fetchLiveSchema = useCallback(async (db: DatabaseConnection) => {
+    if (db.isMock || !db.connectionUrl) return;
+    setSchemaLoading(true);
+    try {
+      const res = await fetch('/api/db/schema', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ connectionUrl: db.connectionUrl, sslMode: db.sslMode }),
+      });
+      const data = (await res.json()) as { tables?: TableSchema[] };
+      if (res.ok && Array.isArray(data.tables)) {
+        setSchemaMap((prev) => ({ ...prev, [db.id]: data.tables! }));
+      }
+    } catch {
+      // Leave cached schema intact on transient network failure
+    } finally {
+      setSchemaLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (
+      !activeDatabase.isMock &&
+      activeDatabase.connectionUrl &&
+      !fetchedDbIdsRef.current.has(activeDatabase.id)
+    ) {
+      fetchedDbIdsRef.current.add(activeDatabase.id);
+      Promise.resolve().then(() => {
+        fetchLiveSchema(activeDatabase);
+      });
+    }
+  }, [activeDatabase, fetchLiveSchema]);
+
+  const refreshActiveSchema = useCallback(async () => {
+    await fetchLiveSchema(activeDatabase);
+  }, [activeDatabase, fetchLiveSchema]);
+
+  const activeSchemaTables = useMemo(() => {
+    if (activeDatabase.isMock || !activeDatabase.connectionUrl) {
+      return ACME_SCHEMA_TABLES;
+    }
+    return schemaMap[activeDatabase.id] ?? [];
+  }, [activeDatabase, schemaMap]);
 
   const dismissToast = useCallback((id: string) => {
     setToasts((prev) => prev.filter((t) => t.id !== id));
@@ -99,15 +255,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setSecuritySettings((prev) => ({ ...prev, ...patch }));
   }, []);
 
-  const activeDatabase = useMemo(
-    () => databases.find((d) => d.id === activeDatabaseId) ?? databases[0],
-    [databases, activeDatabaseId]
-  );
-
   const value = useMemo<AppContextValue>(
     () => ({
       databases,
       activeDatabase,
+      activeSchemaTables,
+      schemaLoading,
+      refreshActiveSchema,
       setActiveDatabaseId,
       addDatabase,
       removeDatabase,
@@ -126,6 +280,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     [
       databases,
       activeDatabase,
+      activeSchemaTables,
+      schemaLoading,
+      refreshActiveSchema,
       addDatabase,
       removeDatabase,
       conversations,

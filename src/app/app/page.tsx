@@ -4,7 +4,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Mic, MicOff, RotateCcw, Send, Volume2, VolumeX } from 'lucide-react';
 import { useApp } from '@/context/app-context';
 import { generateAssistantReply } from '@/services/ai-service';
-import { executeSimulatedSql } from '@/services/database-service';
+import { executeDatabaseSql } from '@/services/database-service';
 import type { AssistantMessage, ConversationSession, VoiceOrbState } from '@/types';
 import { cn, createId, downloadBlob, rowsToCSV } from '@/lib/utils';
 import { ConfirmationDialog } from '@/components/ui/ConfirmationDialog';
@@ -28,6 +28,7 @@ const PROCESSING_STEPS = ['Understanding...', 'Finding your data...', 'Answering
 export default function VoiceAssistantPage() {
   const {
     activeDatabase,
+    activeSchemaTables,
     conversations,
     setConversations,
     voiceSettings,
@@ -249,7 +250,11 @@ export default function VoiceAssistantPage() {
       const pTimer = setTimeout(() => setProcessingPhase(PROCESSING_STEPS[2]), 350);
       mockTimersRef.current.push(pTimer);
 
-      const reply = await generateAssistantReply(cleaned, mode);
+      const reply = await generateAssistantReply(cleaned, mode, {
+        database: activeDatabase,
+        schemaTables: activeSchemaTables,
+        readOnly: securitySettings.readOnlyMode || activeDatabase.readOnly,
+      });
       clearTimeout(pTimer);
 
       setConversations((prev) =>
@@ -273,8 +278,11 @@ export default function VoiceAssistantPage() {
     },
     [
       activeConversation?.id,
+      activeDatabase,
+      activeSchemaTables,
       clearTurnTimers,
       conversations,
+      securitySettings.readOnlyMode,
       setConversations,
       speakResponseInRealTime,
     ]
@@ -491,7 +499,9 @@ export default function VoiceAssistantPage() {
 
   const handleConfirmMutation = async () => {
     if (!pendingMutationMsg?.sql) return;
-    const res = await executeSimulatedSql(pendingMutationMsg.sql, {
+    const res = await executeDatabaseSql({
+      sql: pendingMutationMsg.sql,
+      database: activeDatabase,
       readOnly: securitySettings.readOnlyMode || activeDatabase.readOnly,
     });
     const msgId = pendingMutationMsg.id;

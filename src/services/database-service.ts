@@ -8,7 +8,14 @@ import {
   SAMPLE_PAYMENTS,
   SAMPLE_PRODUCTS,
 } from '@/data/acme-commerce';
-import type { ExportFormat, QueryResultSet, QueryType, SSLMode } from '@/types';
+import type {
+  DatabaseConnection,
+  ExportFormat,
+  QueryResultSet,
+  QueryType,
+  SSLMode,
+  TableSchema,
+} from '@/types';
 import { rowsToCSV, rowsToExcelXML } from '@/lib/utils';
 
 export function detectQueryType(sql: string): QueryType {
@@ -19,7 +26,8 @@ export function detectQueryType(sql: string): QueryType {
     normalized.startsWith('DELETE') ||
     normalized.startsWith('DROP') ||
     normalized.startsWith('ALTER') ||
-    normalized.startsWith('TRUNCATE')
+    normalized.startsWith('TRUNCATE') ||
+    normalized.startsWith('CREATE')
   ) {
     return 'mutation';
   }
@@ -27,7 +35,10 @@ export function detectQueryType(sql: string): QueryType {
 }
 
 export function getSampleRowsForTable(tableName: string): QueryResultSet {
-  const map: Record<string, { columns: { name: string; type: string }[]; rows: Record<string, string | number | boolean | null>[] }> = {
+  const map: Record<
+    string,
+    { columns: { name: string; type: string }[]; rows: Record<string, string | number | boolean | null>[] }
+  > = {
     customers: {
       columns: [
         { name: 'id', type: 'bigint' },
@@ -134,7 +145,7 @@ export async function executeSimulatedSql(
   const trimmed = sql.trim();
   const queryType = detectQueryType(trimmed);
 
-  await new Promise((r) => setTimeout(r, 320));
+  await new Promise((r) => setTimeout(r, 280));
 
   if (!trimmed) {
     return { error: 'SQL editor is empty. Enter a valid PostgreSQL statement.', queryType };
@@ -142,7 +153,7 @@ export async function executeSimulatedSql(
 
   if (queryType === 'mutation' && options?.readOnly) {
     return {
-      error: 'Blocked by Read-Only Mode: INSERT, UPDATE, DELETE, and DDL statements are disabled for this database.',
+      error: 'Blocked by Read-Only Mode: INSERT, UPDATE, DELETE, and DDL statements are disabled.',
       queryType,
     };
   }
@@ -151,14 +162,14 @@ export async function executeSimulatedSql(
 
   if (upper.includes('CUSTOMER_EMAIL') && upper.includes('FROM ORDERS')) {
     return {
-      error: 'ERROR: column "customer_email" does not exist in relation "orders". Did you mean to JOIN "customers"?',
+      error: 'ERROR: column "customer_email" does not exist in relation "orders".',
       queryType,
     };
   }
 
   if (!upper.startsWith('SELECT') && !upper.startsWith('WITH') && !upper.startsWith('EXPLAIN') && queryType === 'read') {
     return {
-      error: `ERROR: syntax error near "${trimmed.split(/\s+/)[0]}". Expected SELECT, WITH, INSERT, UPDATE, or DELETE.`,
+      error: `ERROR: syntax error near "${trimmed.split(/\s+/)[0]}".`,
       queryType,
     };
   }
@@ -174,7 +185,7 @@ export async function executeSimulatedSql(
         ],
         rows: [
           {
-            status: 'COMMITTED (Simulated)',
+            status: 'COMMITTED (Sample)',
             affected_rows: 1,
             statement: trimmed.split('\n')[0].slice(0, 72),
           },
@@ -186,7 +197,6 @@ export async function executeSimulatedSql(
     };
   }
 
-  // Intelligent pattern matching against Acme Commerce dataset
   if (upper.includes('CUSTOMERS') && upper.includes('ORDERS') && upper.includes('SUM')) {
     const joined = SAMPLE_CUSTOMERS.slice(0, 10).map((c, idx) => ({
       name: c.name,
@@ -233,93 +243,121 @@ export async function executeSimulatedSql(
     };
   }
 
-  if (upper.includes('PAYMENTS')) {
-    return { queryType, result: getSampleRowsForTable('payments') };
-  }
-  if (upper.includes('ORDER_ITEMS')) {
-    return { queryType, result: getSampleRowsForTable('order_items') };
-  }
-  if (upper.includes('PRODUCTS')) {
-    return { queryType, result: getSampleRowsForTable('products') };
-  }
-  if (upper.includes('ORDERS')) {
-    return { queryType, result: getSampleRowsForTable('orders') };
-  }
-  if (upper.includes('CATEGORIES')) {
-    return { queryType, result: getSampleRowsForTable('categories') };
-  }
+  if (upper.includes('PAYMENTS')) return { queryType, result: getSampleRowsForTable('payments') };
+  if (upper.includes('ORDER_ITEMS')) return { queryType, result: getSampleRowsForTable('order_items') };
+  if (upper.includes('PRODUCTS')) return { queryType, result: getSampleRowsForTable('products') };
+  if (upper.includes('ORDERS')) return { queryType, result: getSampleRowsForTable('orders') };
+  if (upper.includes('CATEGORIES')) return { queryType, result: getSampleRowsForTable('categories') };
 
   return { queryType, result: getSampleRowsForTable('customers') };
 }
 
-export async function testPostgresConnection(params: {
-  host: string;
-  port: number;
-  database: string;
-  username: string;
-  sslMode: SSLMode;
-}): Promise<{ ok: boolean; latencyMs: number; version?: string; error?: string }> {
-  await new Promise((r) => setTimeout(r, 850));
-  if (!params.host.trim() || !params.database.trim() || !params.username.trim()) {
+export async function executeDatabaseSql(params: {
+  sql: string;
+  database: DatabaseConnection;
+  readOnly?: boolean;
+}): Promise<{ result?: QueryResultSet; error?: string; queryType: QueryType }> {
+  const queryType = detectQueryType(params.sql);
+
+  if (params.database.isMock || !params.database.connectionUrl) {
+    return executeSimulatedSql(params.sql, { readOnly: params.readOnly });
+  }
+
+  try {
+    const res = await fetch('/api/db/query', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        connectionUrl: params.database.connectionUrl,
+        sslMode: params.database.sslMode,
+        sql: params.sql,
+        readOnly: params.readOnly,
+      }),
+    });
+    const data = (await res.json()) as { result?: QueryResultSet; error?: string };
+    if (!res.ok || data.error) {
+      return { error: data.error ?? 'PostgreSQL query failed.', queryType };
+    }
+    return { result: data.result, queryType };
+  } catch (err) {
     return {
-      ok: false,
-      latencyMs: 0,
-      error: 'Host, database name, and username are required to establish a PostgreSQL handshake.',
+      error: err instanceof Error ? err.message : 'Network error reaching PostgreSQL endpoint.',
+      queryType,
     };
   }
-  if (params.host.includes('invalid') || params.host.includes('fail')) {
-    return {
-      ok: false,
-      latencyMs: 0,
-      error: `FATAL: could not resolve host "${params.host}" on port ${params.port}. Verify firewall and SSL mode (${params.sslMode}).`,
-    };
-  }
-  return {
-    ok: true,
-    latencyMs: 19,
-    version: 'PostgreSQL 16.4 (TLS 1.3 Verified)',
-  };
 }
 
-export function buildExportPayload(datasetKey: string, format: ExportFormat): {
+export async function fetchTableSampleRows(
+  table: TableSchema,
+  database: DatabaseConnection
+): Promise<{ result?: QueryResultSet; error?: string }> {
+  if (database.isMock || !database.connectionUrl) {
+    return { result: getSampleRowsForTable(table.name) };
+  }
+  const safeSchema = table.schema.replace(/"/g, '""');
+  const safeTable = table.name.replace(/"/g, '""');
+  const res = await executeDatabaseSql({
+    sql: `SELECT * FROM "${safeSchema}"."${safeTable}" LIMIT 25;`,
+    database,
+    readOnly: true,
+  });
+  return { result: res.result, error: res.error };
+}
+
+export async function testRealPostgresConnection(
+  connectionUrl: string,
+  sslMode: SSLMode = 'require'
+): Promise<{
+  ok: boolean;
+  latencyMs: number;
+  version?: string;
+  database?: string;
+  host?: string;
+  port?: number;
+  username?: string;
+  tableCount?: number;
+  sizeLabel?: string;
+  error?: string;
+}> {
+  try {
+    const res = await fetch('/api/db/test', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ connectionUrl, sslMode }),
+    });
+    const data = await res.json();
+    return data;
+  } catch (err) {
+    return {
+      ok: false,
+      latencyMs: 0,
+      error: err instanceof Error ? err.message : 'Failed to test PostgreSQL connection.',
+    };
+  }
+}
+
+export function buildExportPayload(
+  datasetKey: string,
+  format: ExportFormat
+): {
   content: string;
   filename: string;
   mimeType: string;
 } {
   let result: QueryResultSet;
-  if (datasetKey === 'top_customers') {
-    result = {
-      columns: [
-        { name: 'name', type: 'varchar' },
-        { name: 'country', type: 'varchar' },
-        { name: 'revenue_inr', type: 'numeric' },
-      ],
-      rows: SAMPLE_CUSTOMERS.slice(0, 10).map((c, idx) => ({
-        name: c.name,
-        country: c.country,
-        revenue_inr: SAMPLE_ORDERS[idx]?.total_amount ?? 24500,
-      })),
-      rowCount: 10,
-      executionTimeMs: 20,
-    };
-  } else if (datasetKey === 'low_stock') {
-    result = getSampleRowsForTable('products');
-  } else if (datasetKey === 'payments') {
-    result = getSampleRowsForTable('payments');
-  } else if (datasetKey === 'monthly_revenue') {
+  if (datasetKey === 'monthly_revenue') {
     result = {
       columns: [
         { name: 'month', type: 'varchar' },
         { name: 'revenue_inr', type: 'numeric' },
         { name: 'orders', type: 'integer' },
-        { name: 'new_customers', type: 'integer' },
       ],
       rows: REVENUE_BY_MONTH,
       rowCount: REVENUE_BY_MONTH.length,
       executionTimeMs: 18,
     };
   } else {
-    result = getSampleRowsForTable('orders');
+    result = getSampleRowsForTable(datasetKey);
   }
 
   if (format === 'CSV') {

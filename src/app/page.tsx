@@ -6,7 +6,7 @@ import { useRouter } from 'next/navigation';
 import { ArrowRight, Database, Loader2, Mic, ShieldCheck } from 'lucide-react';
 import { BrandLogo } from '@/components/ui/BrandLogo';
 import { useApp } from '@/context/app-context';
-import { testPostgresConnection } from '@/services/database-service';
+import { testRealPostgresConnection } from '@/services/database-service';
 import { createId } from '@/lib/utils';
 
 export default function HomePage() {
@@ -25,30 +25,13 @@ export default function HomePage() {
       return;
     }
 
-    let host = 'localhost';
-    let port = 5432;
-    let database = 'postgres';
-    let username = 'postgres';
-
-    try {
-      const parsed = new URL(trimmed);
-      if (parsed.hostname) host = parsed.hostname;
-      if (parsed.port) port = Number(parsed.port) || 5432;
-      if (parsed.pathname.length > 1) database = parsed.pathname.slice(1);
-      if (parsed.username) username = decodeURIComponent(parsed.username);
-    } catch {
+    if (!trimmed.startsWith('postgres://') && !trimmed.startsWith('postgresql://')) {
       setError('Enter a valid PostgreSQL URL, e.g. postgresql://user:pass@host:5432/dbname');
       return;
     }
 
     setConnecting(true);
-    const res = await testPostgresConnection({
-      host,
-      port,
-      database,
-      username,
-      sslMode: 'require',
-    });
+    const res = await testRealPostgresConnection(trimmed);
     setConnecting(false);
 
     if (!res.ok) {
@@ -59,23 +42,24 @@ export default function HomePage() {
     setConnUrl('');
     addDatabase({
       id: createId('db'),
-      name: database,
-      host,
-      port,
-      database,
-      username,
+      name: res.database ?? 'PostgreSQL',
+      host: res.host ?? 'localhost',
+      port: res.port ?? 5432,
+      database: res.database ?? 'postgres',
+      username: res.username ?? 'postgres',
+      connectionUrl: trimmed,
       sslMode: 'require',
-      status: 'mock',
+      status: 'connected',
       latencyMs: res.latencyMs,
-      postgresVersion: 'PostgreSQL 16.4',
-      sizeLabel: '1.2 GB',
-      tableCount: 10,
-      recordCount: 128450,
-      readOnly: true,
-      isMock: true,
+      postgresVersion: res.version ?? 'PostgreSQL',
+      sizeLabel: res.sizeLabel ?? '—',
+      tableCount: res.tableCount ?? 0,
+      recordCount: 0,
+      readOnly: false,
+      isMock: false,
       lastSyncedAt: 'Just now',
     });
-    pushToast({ title: `Connected to ${database}`, variant: 'success' });
+    pushToast({ title: `Connected to ${res.database}`, variant: 'success' });
     router.push('/app');
   };
 
@@ -97,7 +81,7 @@ export default function HomePage() {
           <div className="space-y-4">
             <span className="inline-flex items-center gap-2 rounded-full border border-[#8B7CFF]/30 bg-[#8B7CFF]/10 px-3 py-1 text-xs font-medium text-[#C7C0FF]">
               <Mic className="h-3.5 w-3.5 text-[#8B7CFF]" />
-              VoiceDB AI · Minimal MVP
+              VoiceDB AI
             </span>
             <h1 className="text-4xl font-semibold tracking-tight text-[#F5F7FA] sm:text-5xl">
               Your database. Your voice. Your intelligence.
@@ -108,7 +92,6 @@ export default function HomePage() {
             </p>
           </div>
 
-          {/* Quick Connect Card */}
           <form
             onSubmit={handleQuickConnect}
             className="rounded-2xl border border-[#242C3A] bg-[#121722] p-5 text-left shadow-2xl space-y-4"
@@ -116,19 +99,20 @@ export default function HomePage() {
             <div className="flex items-center justify-between text-xs">
               <span className="inline-flex items-center gap-1.5 font-medium text-[#F5F7FA]">
                 <Database className="h-3.5 w-3.5 text-[#8B7CFF]" />
-                Connect PostgreSQL URL (optional)
+                Connect PostgreSQL URL
               </span>
               <span className="inline-flex items-center gap-1 text-[#32C48D]">
                 <ShieldCheck className="h-3.5 w-3.5" />
-                Credentials never exposed
+                Stored locally in browser
               </span>
             </div>
 
             <div className="flex flex-col sm:flex-row gap-2.5">
               <input
+                type="password"
                 value={connUrl}
                 onChange={(e) => setConnUrl(e.target.value)}
-                placeholder="postgresql://user:password@host:5432/acme_commerce"
+                placeholder="postgresql://user:password@host:5432/dbname"
                 className="flex-1 rounded-lg border border-[#242C3A] bg-[#0D1017] px-3.5 py-2.5 font-mono text-xs text-[#F5F7FA] placeholder-[#6E788B] focus:border-[#8B7CFF] focus:outline-none"
               />
               <button
@@ -148,7 +132,7 @@ export default function HomePage() {
                   </>
                 ) : (
                   <>
-                    Try Acme Demo
+                    Try Sample Demo
                     <ArrowRight className="h-3.5 w-3.5" />
                   </>
                 )}
@@ -158,10 +142,10 @@ export default function HomePage() {
             {error && <p className="text-xs text-[#F06B75]">{error}</p>}
 
             <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px] text-[#929BAB]">
-              <span>Includes Acme Commerce sample PostgreSQL dataset in INR (₹).</span>
+              <span>Connects directly to your PostgreSQL URL with zero auth setup.</span>
               <div className="flex items-center gap-4">
+                <Link href="/app/connections" className="hover:text-[#F5F7FA]">Connections</Link>
                 <Link href="/app/sql-editor" className="hover:text-[#F5F7FA]">SQL Editor</Link>
-                <Link href="/app/schema" className="hover:text-[#F5F7FA]">Schema</Link>
               </div>
             </div>
           </form>

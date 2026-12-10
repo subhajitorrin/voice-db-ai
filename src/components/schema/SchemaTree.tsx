@@ -2,7 +2,7 @@
 
 import React, { useMemo, useState } from 'react';
 import { ChevronDown, ChevronRight, KeyRound, Link2, Search, Table2 } from 'lucide-react';
-import { ACME_SCHEMA_TABLES } from '@/data/acme-commerce';
+import { useApp } from '@/context/app-context';
 import { cn, formatNumber } from '@/lib/utils';
 
 export function SchemaTree({
@@ -18,21 +18,19 @@ export function SchemaTree({
   compact?: boolean;
   className?: string;
 }) {
+  const { activeSchemaTables, schemaLoading } = useApp();
   const [search, setSearch] = useState('');
-  const [expanded, setExpanded] = useState<Record<string, boolean>>({
-    customers: true,
-    orders: true,
-  });
+  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
 
   const filtered = useMemo(() => {
-    if (!search.trim()) return ACME_SCHEMA_TABLES;
+    if (!search.trim()) return activeSchemaTables;
     const q = search.toLowerCase();
-    return ACME_SCHEMA_TABLES.filter(
+    return activeSchemaTables.filter(
       (t) =>
         t.name.toLowerCase().includes(q) ||
         t.columns.some((c) => c.name.toLowerCase().includes(q))
     );
-  }, [search]);
+  }, [activeSchemaTables, search]);
 
   const toggleExpand = (name: string) => {
     setExpanded((prev) => ({ ...prev, [name]: !prev[name] }));
@@ -54,14 +52,19 @@ export function SchemaTree({
 
       <div className="flex-1 overflow-y-auto p-2 space-y-0.5">
         <div className="px-2 py-1 text-[10px] font-medium uppercase tracking-wider text-[#647084]">
-          public ({filtered.length} tables)
+          {schemaLoading ? 'Loading schema...' : `${filtered.length} tables`}
         </div>
+
+        {!schemaLoading && filtered.length === 0 && (
+          <p className="px-2 py-4 text-xs text-[#929BAB]">No tables found.</p>
+        )}
+
         {filtered.map((tbl) => {
           const isExpanded = Boolean(expanded[tbl.name]);
           const isSelected = selectedTable === tbl.name;
 
           return (
-            <div key={tbl.name}>
+            <div key={`${tbl.schema}.${tbl.name}`}>
               <div
                 className={cn(
                   'group flex items-center justify-between rounded-lg px-2 py-1.5 text-xs transition-colors cursor-pointer',
@@ -83,7 +86,7 @@ export function SchemaTree({
                   <Table2 className="h-3.5 w-3.5 shrink-0 text-[#8B7CFF]" />
                   <span className="truncate font-mono text-[#F5F7FA]">{tbl.name}</span>
                 </div>
-                {!compact && (
+                {!compact && tbl.rowCount > 0 && (
                   <span className="text-[10px] font-mono text-[#6E788B]">
                     {formatNumber(tbl.rowCount)}
                   </span>

@@ -17,6 +17,7 @@ export interface DatabaseConnection {
   port: number;
   database: string;
   username: string;
+  connectionUrl?: string;
   sslMode: SSLMode;
   status: ConnectionStatusType;
   latencyMs: number;

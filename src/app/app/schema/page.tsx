@@ -1,30 +1,89 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Code2, KeyRound, Link2, Table2 } from 'lucide-react';
-import { ACME_SCHEMA_TABLES } from '@/data/acme-commerce';
-import { getSampleRowsForTable } from '@/services/database-service';
+import { Code2, KeyRound, Link2, RefreshCw, Table2 } from 'lucide-react';
+import { fetchTableSampleRows } from '@/services/database-service';
 import { useApp } from '@/context/app-context';
+import type { QueryResultSet } from '@/types';
 import { SchemaTree } from '@/components/schema/SchemaTree';
 import { QueryResultsTable } from '@/components/ui/QueryResultsTable';
+import { EmptyState, ErrorState, LoadingSkeleton } from '@/components/ui/States';
 import { cn, formatNumber } from '@/lib/utils';
 
 export default function SchemaPage() {
   const router = useRouter();
-  const { setPendingSqlForEditor } = useApp();
-  const [selectedTableName, setSelectedTableName] = useState('customers');
+  const {
+    activeDatabase,
+    activeSchemaTables,
+    schemaLoading,
+    refreshActiveSchema,
+    setPendingSqlForEditor,
+  } = useApp();
+
+  const [selectedTableName, setSelectedTableName] = useState<string>('');
   const [tab, setTab] = useState<'columns' | 'records'>('columns');
+  const [sampleResult, setSampleResult] = useState<QueryResultSet | null>(null);
+  const [sampleLoading, setSampleLoading] = useState(false);
+  const [sampleError, setSampleError] = useState<string | null>(null);
 
   const table =
-    ACME_SCHEMA_TABLES.find((t) => t.name === selectedTableName) ?? ACME_SCHEMA_TABLES[0];
-  const sampleResult = getSampleRowsForTable(table.name);
+    activeSchemaTables.find((t) => t.name === selectedTableName) ?? activeSchemaTables[0];
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!table || tab !== 'records') return;
+
+    Promise.resolve().then(async () => {
+      if (cancelled) return;
+      setSampleLoading(true);
+      setSampleError(null);
+      const res = await fetchTableSampleRows(table, activeDatabase);
+      if (cancelled) return;
+      setSampleLoading(false);
+      if (res.error) setSampleError(res.error);
+      else setSampleResult(res.result ?? null);
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [table, tab, activeDatabase]);
+
+  if (schemaLoading) {
+    return (
+      <div className="p-6 max-w-4xl mx-auto">
+        <LoadingSkeleton rows={6} />
+      </div>
+    );
+  }
+
+  if (!table) {
+    return (
+      <div className="p-6 max-w-2xl mx-auto">
+        <EmptyState
+          title="No tables found"
+          description={`No user tables were discovered in ${activeDatabase.name}.`}
+          action={
+            <button
+              type="button"
+              onClick={refreshActiveSchema}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#8B7CFF] px-4 py-2 text-xs font-medium text-white"
+            >
+              <RefreshCw className="h-3.5 w-3.5" />
+              Refresh schema
+            </button>
+          }
+        />
+      </div>
+    );
+  }
 
   return (
     <div className="flex min-h-[calc(100vh-3.5rem)] flex-col lg:flex-row">
       <aside className="w-full lg:w-60 shrink-0 border-b lg:border-b-0 lg:border-r border-[#242C3A] bg-[#0D1017]">
         <SchemaTree
-          selectedTable={selectedTableName}
+          selectedTable={table.name}
           onSelectTable={(name) => setSelectedTableName(name)}
         />
       </aside>
@@ -44,17 +103,31 @@ export default function SchemaPage() {
             <p className="mt-1 text-xs text-[#929BAB]">{table.description}</p>
           </div>
 
-          <button
-            type="button"
-            onClick={() => {
-              setPendingSqlForEditor(`SELECT *\nFROM ${table.name}\nLIMIT 25;`);
-              router.push('/app/sql-editor');
-            }}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-[#242C3A] bg-[#121722] px-3 py-1.5 text-xs font-medium text-[#F5F7FA] hover:border-[#8B7CFF]/50"
-          >
-            <Code2 className="h-3.5 w-3.5 text-[#8B7CFF]" />
-            Query table
-          </button>
+          <div className="flex items-center gap-2">
+            {!activeDatabase.isMock && (
+              <button
+                type="button"
+                onClick={refreshActiveSchema}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[#242C3A] bg-[#121722] px-3 py-1.5 text-xs text-[#929BAB] hover:text-[#F5F7FA]"
+              >
+                <RefreshCw className="h-3.5 w-3.5" />
+                Refresh
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                setPendingSqlForEditor(
+                  `SELECT *\nFROM "${table.schema}"."${table.name}"\nLIMIT 25;`
+                );
+                router.push('/app/sql-editor');
+              }}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#242C3A] bg-[#121722] px-3 py-1.5 text-xs font-medium text-[#F5F7FA] hover:border-[#8B7CFF]/50"
+            >
+              <Code2 className="h-3.5 w-3.5 text-[#8B7CFF]" />
+              Query table
+            </button>
+          </div>
         </div>
 
         <div className="flex items-center gap-2 border-b border-[#242C3A] pb-2">
@@ -80,7 +153,7 @@ export default function SchemaPage() {
                 : 'text-[#929BAB] hover:text-[#F5F7FA]'
             )}
           >
-            Sample Records ({sampleResult.rowCount})
+            Sample Records
           </button>
         </div>
 
@@ -127,9 +200,13 @@ export default function SchemaPage() {
               </tbody>
             </table>
           </div>
-        ) : (
+        ) : sampleLoading ? (
+          <LoadingSkeleton rows={5} />
+        ) : sampleError ? (
+          <ErrorState message={sampleError} />
+        ) : sampleResult ? (
           <QueryResultsTable result={sampleResult} pageSize={10} exportName={`${table.name}_sample`} />
-        )}
+        ) : null}
       </div>
     </div>
   );

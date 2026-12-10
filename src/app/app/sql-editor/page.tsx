@@ -5,7 +5,7 @@ import dynamic from 'next/dynamic';
 import { CheckCircle2, Loader2, Play, Sparkles, Wand2 } from 'lucide-react';
 import { useApp } from '@/context/app-context';
 import { SAMPLE_CUSTOMERS, SAMPLE_ORDERS } from '@/data/acme-commerce';
-import { executeSimulatedSql } from '@/services/database-service';
+import { executeDatabaseSql } from '@/services/database-service';
 import { explainSqlQuery } from '@/services/ai-service';
 import type { QueryResultSet } from '@/types';
 import { SchemaTree } from '@/components/schema/SchemaTree';
@@ -50,15 +50,24 @@ const INITIAL_SQL_RESULT: QueryResultSet = {
 export default function SqlEditorPage() {
   const {
     activeDatabase,
+    activeSchemaTables,
     pendingSqlForEditor,
     setPendingSqlForEditor,
     securitySettings,
     pushToast,
   } = useApp();
 
-  const [sql, setSql] = useState(() => pendingSqlForEditor ?? DEFAULT_SQL);
+  const [sql, setSql] = useState(() => {
+    if (pendingSqlForEditor) return pendingSqlForEditor;
+    if (!activeDatabase.isMock && activeSchemaTables[0]) {
+      return `SELECT *\nFROM "${activeSchemaTables[0].schema}"."${activeSchemaTables[0].name}"\nLIMIT 25;`;
+    }
+    return DEFAULT_SQL;
+  });
   const [running, setRunning] = useState(false);
-  const [result, setResult] = useState<QueryResultSet | null>(INITIAL_SQL_RESULT);
+  const [result, setResult] = useState<QueryResultSet | null>(() =>
+    activeDatabase.isMock ? INITIAL_SQL_RESULT : null
+  );
   const [error, setError] = useState<string | null>(null);
   const [explanation, setExplanation] = useState<string | null>(null);
   const [confirmMutationOpen, setConfirmMutationOpen] = useState(false);
@@ -88,7 +97,9 @@ export default function SqlEditorPage() {
         return;
       }
 
-      const res = await executeSimulatedSql(sql, {
+      const res = await executeDatabaseSql({
+        sql,
+        database: activeDatabase,
         readOnly: securitySettings.readOnlyMode || activeDatabase.readOnly,
       });
 
@@ -101,7 +112,7 @@ export default function SqlEditorPage() {
       }
     },
     [
-      activeDatabase.readOnly,
+      activeDatabase,
       securitySettings.readOnlyMode,
       securitySettings.requireMutationConfirmation,
       sql,
@@ -131,7 +142,12 @@ export default function SqlEditorPage() {
       <aside className="hidden md:flex w-60 shrink-0 flex-col border-r border-[#242C3A] bg-[#0D1017]">
         <SchemaTree
           compact
-          onSelectTable={() => {}}
+          onSelectTable={(tbl) => {
+            const match = activeSchemaTables.find((t) => t.name === tbl);
+            if (match) {
+              setSql(`SELECT *\nFROM "${match.schema}"."${match.name}"\nLIMIT 25;`);
+            }
+          }}
           onInsertSnippet={(snippet) => setSql((prev) => `${prev}\n-- ${snippet}`)}
         />
       </aside>
@@ -239,7 +255,12 @@ export default function SqlEditorPage() {
             <ErrorState title="PostgreSQL Error" message={error} onRetry={() => runQuery(false)} />
           ) : result ? (
             <QueryResultsTable result={result} pageSize={8} exportName="voicedb_sql_export" />
-          ) : null}
+          ) : (
+            <p className="text-xs text-[#929BAB]">
+              Click <span className="text-[#F5F7FA]">Run query</span> to execute SQL against{' '}
+              <span className="font-mono text-[#F5F7FA]">{activeDatabase.name}</span>.
+            </p>
+          )}
         </div>
       </div>
 

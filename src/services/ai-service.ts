@@ -5,17 +5,161 @@ import {
   SAMPLE_PAYMENTS,
   SAMPLE_PRODUCTS,
 } from '@/data/acme-commerce';
-import type { AssistantMessage } from '@/types';
+import { executeDatabaseSql } from '@/services/database-service';
+import type { AssistantMessage, DatabaseConnection, TableSchema } from '@/types';
 import { createId } from '@/lib/utils';
+
+function buildSqlFromLiveSchema(prompt: string, tables: TableSchema[]): {
+  sql: string;
+  summaryPrefix: string;
+  isSchemaQuery?: boolean;
+} {
+  const q = prompt.toLowerCase();
+
+  if (
+    q.includes('structure') ||
+    q.includes('schema') ||
+    q.includes('tables') ||
+    q.includes('what data') ||
+    q.includes('explain')
+  ) {
+    return {
+      isSchemaQuery: true,
+      sql: `SELECT table_schema, table_name\nFROM information_schema.tables\nWHERE table_schema NOT IN ('pg_catalog', 'information_schema')\nORDER BY table_name;`,
+      summaryPrefix: `Your connected database has ${tables.length} tables`,
+    };
+  }
+
+  // Pick best matching table from real schema
+  let matched = tables.find((t) => q.includes(t.name.toLowerCase()));
+  if (!matched && (q.includes('customer') || q.includes('user') || q.includes('buyer'))) {
+    matched = tables.find((t) => /customer|user|client|account/i.test(t.name));
+  }
+  if (!matched && (q.includes('order') || q.includes('sale') || q.includes('revenue'))) {
+    matched = tables.find((t) => /order|sale|invoice|payment|transaction/i.test(t.name));
+  }
+  if (!matched && (q.includes('product') || q.includes('stock') || q.includes('item'))) {
+    matched = tables.find((t) => /product|item|inventory|catalog/i.test(t.name));
+  }
+  if (!matched) {
+    matched = tables[0];
+  }
+
+  if (!matched) {
+    return {
+      sql: `SELECT current_database() AS database, version();`,
+      summaryPrefix: 'Connected to PostgreSQL',
+    };
+  }
+
+  const schemaQ = `"${matched.schema.replace(/"/g, '""')}"`;
+  const tableQ = `"${matched.name.replace(/"/g, '""')}"`;
+
+  // Check if user asks for "top" and table has a numeric amount/total/price/count column
+  const metricCol = matched.columns.find((c) =>
+    /(amount|revenue|total|price|balance|score|qty|quantity|count)/i.test(c.name)
+  );
+  const dateCol = matched.columns.find((c) => /(created_at|updated_at|date|timestamp)/i.test(c.name));
+
+  if ((q.includes('top') || q.includes('highest')) && metricCol) {
+    return {
+      sql: `SELECT *\nFROM ${schemaQ}.${tableQ}\nORDER BY "${metricCol.name}" DESC NULLS LAST\nLIMIT 10;`,
+      summaryPrefix: `Here are the top records from ${matched.name} sorted by ${metricCol.name}`,
+    };
+  }
+
+  if ((q.includes('low') || q.includes('smallest')) && metricCol) {
+    return {
+      sql: `SELECT *\nFROM ${schemaQ}.${tableQ}\nORDER BY "${metricCol.name}" ASC NULLS LAST\nLIMIT 10;`,
+      summaryPrefix: `Here are the lowest ${metricCol.name} records in ${matched.name}`,
+    };
+  }
+
+  if ((q.includes('recent') || q.includes('latest') || q.includes('week') || q.includes('today')) && dateCol) {
+    return {
+      sql: `SELECT *\nFROM ${schemaQ}.${tableQ}\nORDER BY "${dateCol.name}" DESC NULLS LAST\nLIMIT 15;`,
+      summaryPrefix: `Here are the most recent records from ${matched.name}`,
+    };
+  }
+
+  return {
+    sql: `SELECT *\nFROM ${schemaQ}.${tableQ}\nLIMIT 15;`,
+    summaryPrefix: `Here are the records from ${matched.name}`,
+  };
+}
 
 export async function generateAssistantReply(
   prompt: string,
-  inputMode: 'voice' | 'text' = 'text'
+  inputMode: 'voice' | 'text' = 'text',
+  options?: {
+    database?: DatabaseConnection;
+    schemaTables?: TableSchema[];
+    readOnly?: boolean;
+  }
 ): Promise<AssistantMessage> {
-  await new Promise((r) => setTimeout(r, 650));
   const q = prompt.toLowerCase();
   const timestamp = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   const id = createId('msg');
+
+  // If connected to a REAL PostgreSQL database, execute against it directly!
+  if (options?.database && !options.database.isMock && options.database.connectionUrl) {
+    const tables = options.schemaTables ?? [];
+
+    if (
+      q.includes('delete') ||
+      q.includes('update') ||
+      q.includes('insert') ||
+      q.includes('drop')
+    ) {
+      return {
+        id,
+        role: 'assistant',
+        inputMode,
+        timestamp,
+        content:
+          'For safety, write operations aren’t run automatically from voice. Open the SQL Editor to review and execute changes explicitly.',
+        sqlStatus: 'none',
+        queryType: 'mutation',
+      };
+    }
+
+    const plan = buildSqlFromLiveSchema(prompt, tables);
+    const exec = await executeDatabaseSql({
+      sql: plan.sql,
+      database: options.database,
+      readOnly: options.readOnly,
+    });
+
+    if (exec.error) {
+      return {
+        id,
+        role: 'assistant',
+        inputMode,
+        timestamp,
+        content: `I ran a query on ${options.database.name}, and PostgreSQL returned: ${exec.error}`,
+        sql: plan.sql,
+        sqlStatus: 'error',
+        errorMessage: exec.error,
+      };
+    }
+
+    const rowCount = exec.result?.rowCount ?? 0;
+    return {
+      id,
+      role: 'assistant',
+      inputMode,
+      timestamp,
+      content: `${plan.summaryPrefix}. Found ${rowCount} ${rowCount === 1 ? 'record' : 'records'} in ${options.database.name}.`,
+      insightNote: `Live result from ${options.database.host} (${exec.result?.executionTimeMs ?? 0} ms).`,
+      sql: plan.sql,
+      sqlStatus: 'executed',
+      queryType: 'read',
+      results: exec.result,
+    };
+  }
+
+  // Built-in Acme Commerce sample fallback
+  await new Promise((r) => setTimeout(r, 600));
 
   if (q.includes('delete') || q.includes('update') || q.includes('insert') || q.includes('restock') || q.includes('drop')) {
     const sql = q.includes('delete')
