@@ -20,6 +20,13 @@ from voicedb_agent.config import settings
 from voicedb_agent.graph.sql_agent import run_sql_question
 from voicedb_agent.telemetry.logger import write_agent_log
 from voicedb_agent.voice.events import publish_ui_event
+from voicedb_agent.voice.fillers import (
+    FillerAudioCache,
+    SpeechCooldown,
+    describe_sql_milestone,
+    pick_ack_phrase,
+    pick_wait_phrase,
+)
 from voicedb_agent.voice.piper_tts import PiperTTS
 from voicedb_agent.voice.prompts import VOICE_AGENT_INSTRUCTIONS
 
@@ -29,12 +36,27 @@ logger = logging.getLogger("voicedb.agent")
 class VoiceDBAssistant(Agent):
     """Real-time LiveKit voice agent delegating SQL tasks to LangGraph."""
 
-    def __init__(self, room: rtc.Room, connection_url: str, read_only: bool) -> None:
+    def __init__(
+        self,
+        room: rtc.Room,
+        connection_url: str,
+        read_only: bool,
+        filler_cache: FillerAudioCache | None = None,
+    ) -> None:
         super().__init__(instructions=VOICE_AGENT_INSTRUCTIONS)
         self._room = room
         self.connection_url = connection_url
         self.read_only = read_only
         self.pending_approvals: dict[str, asyncio.Future[bool]] = {}
+        self._filler_cache = filler_cache
+        self._speech_cooldown = SpeechCooldown(min_interval_sec=3.2)
+
+    def _say_nonblocking(self, session: AgentSession, text: str) -> Any:
+        """Speak a short natural update without adding it to chat history."""
+        audio_iter = self._filler_cache.get_audio_iter(text) if self._filler_cache else None
+        if audio_iter is not None:
+            return session.say(text, audio=audio_iter, add_to_chat_ctx=False)
+        return session.say(text, add_to_chat_ctx=False)
 
     @function_tool()
     async def query_database(self, context: RunContext, question: str) -> str:
@@ -49,6 +71,13 @@ class VoiceDBAssistant(Agent):
 
         async def emit(event_type: str, payload: dict[str, Any]) -> None:
             await publish_ui_event(self._room, event_type, payload)
+            if event_type in ("query_results", "sql_generated"):
+                milestone = describe_sql_milestone(event_type, payload)
+                if milestone and self._speech_cooldown.try_acquire(min_interval_sec=3.5):
+                    try:
+                        self._say_nonblocking(context.session, milestone)
+                    except Exception as exc:
+                        logger.debug("Skipping milestone speech: %s", exc)
 
         async def request_delete_approval(
             approval_id: str,
@@ -76,13 +105,27 @@ class VoiceDBAssistant(Agent):
                 self.pending_approvals.pop(approval_id, None)
 
         await emit("agent_state", {"state": "processing", "phase": "Working on your request..."})
-        return await run_sql_question(
-            question,
-            self.connection_url,
-            read_only=self.read_only,
-            emit_event=emit,
-            request_delete_approval=request_delete_approval,
-        )
+
+        def _filler_source(step: int) -> Any:
+            min_gap = 2.5 if step == 0 else 4.5
+            if not self._speech_cooldown.try_acquire(min_interval_sec=min_gap):
+                return None
+            phrase = pick_ack_phrase() if step == 0 else pick_wait_phrase()
+            return self._say_nonblocking(context.session, phrase)
+
+        async with context.with_filler(
+            _filler_source,
+            delay=0.35,
+            interval=5.0,
+            max_steps=3,
+        ):
+            return await run_sql_question(
+                question,
+                self.connection_url,
+                read_only=self.read_only,
+                emit_event=emit,
+                request_delete_approval=request_delete_approval,
+            )
 
 
 def _extract_participant_config(participant: rtc.RemoteParticipant | None) -> tuple[str, bool]:
@@ -118,22 +161,27 @@ async def entrypoint(ctx: JobContext) -> None:
         },
     )
 
+    piper_tts = PiperTTS(
+        voice=settings.piper_voice,
+        models_dir=settings.piper_models_dir,
+        num_threads=settings.piper_num_threads,
+        length_scale=settings.piper_length_scale,
+    )
+    filler_cache = FillerAudioCache()
+    filler_cache.start_warming(piper_tts)
+
     assistant = VoiceDBAssistant(
         room=ctx.room,
         connection_url=connection_url,
         read_only=read_only,
+        filler_cache=filler_cache,
     )
 
     session = AgentSession(
         vad=silero.VAD.load(),
         stt=deepgram.STT(model=settings.deepgram_model),
         llm=openai.LLM(model=settings.openai_model),
-        tts=PiperTTS(
-            voice=settings.piper_voice,
-            models_dir=settings.piper_models_dir,
-            num_threads=settings.piper_num_threads,
-            length_scale=settings.piper_length_scale,
-        ),
+        tts=piper_tts,
         allow_interruptions=True,
     )
 
