@@ -17,7 +17,6 @@ import type { AssistantMessage, ConversationSession } from '@/types';
 import { cn, createId, downloadBlob, rowsToCSV } from '@/lib/utils';
 import { ConfirmationDialog } from '@/components/ui/ConfirmationDialog';
 import { VoiceOrb } from '@/components/voice/VoiceOrb';
-import { LiveWorkspaceStage } from '@/components/voice/LiveWorkspaceStage';
 import { ResultsPanel } from '@/components/voice/ResultsPanel';
 
 const SUGGESTED_PROMPTS = [
@@ -29,6 +28,7 @@ const SUGGESTED_PROMPTS = [
 export default function VoiceAssistantPage() {
   const {
     activeDatabase,
+    activeSchemaTables,
     conversations,
     setConversations,
     securitySettings,
@@ -202,22 +202,16 @@ export default function VoiceAssistantPage() {
         </div>
       </section>
 
-      {/* RIGHT PANEL: Fixed Live Workspace (top) + Scrollable Results (middle) + Fixed Composer (bottom) */}
+      {/* RIGHT PANEL: Scrollable Chat & Live Database Workflow + Fixed Composer */}
       <section className="flex min-w-0 flex-1 flex-col bg-[#000000] lg:overflow-hidden">
-        <div className="shrink-0 border-b border-[#1A1A1A] px-4 pt-4 pb-3 sm:px-6">
-          <div className="mx-auto max-w-4xl">
-            <LiveWorkspaceStage
-              activity={liveActivity}
-              databaseName={activeDatabase?.name}
-            />
-          </div>
-        </div>
-
-        <div className="flex-1 overflow-y-auto px-4 py-4 sm:px-6">
+        <div className="flex-1 overflow-y-auto px-4 py-5 sm:px-6">
           <div className="mx-auto max-w-4xl">
             <ResultsPanel
               messages={visibleItems}
               activeDatabase={activeDatabase}
+              schemaTables={activeSchemaTables}
+              liveActivity={liveActivity}
+              sessionActive={sessionActive}
               onExportMessage={handleExportMessage}
             />
           </div>

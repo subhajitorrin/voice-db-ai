@@ -636,18 +636,23 @@ export function VoiceProvider({ children }: { children: React.ReactNode }) {
               setOrbState('speaking');
             } else if (ev.state === 'processing') {
               setOrbState('processing');
-              setLiveActivity((prev) => ({
-                id: prev?.id ?? createId('live'),
+              setLiveActivity({
+                id: createId('live'),
                 phase: 'thinking',
-                action: prev?.action ?? 'OTHER',
-                tableName: prev?.tableName,
-                sql: prev?.sql,
-                results: prev?.results ?? null,
-                message: 'Thinking and checking your database...',
+                action: 'OTHER',
+                tableName: undefined,
+                sql: undefined,
+                results: null,
+                message: 'Opening database & checking tables...',
                 updatedAt: Date.now(),
-              }));
+              });
             } else {
               setOrbState('listening');
+              setLiveActivity((prev) =>
+                prev && (prev.phase === 'thinking' || prev.phase === 'completed')
+                  ? null
+                  : prev
+              );
             }
           } else if (ev.type === 'delete_approval_required' && ev.approvalId && ev.sql) {
             setPendingApproval({
