@@ -2,10 +2,11 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Mic, MicOff, RotateCcw, Send, Volume2, VolumeX } from 'lucide-react';
+import { Room, RoomEvent, Track, type RemoteTrack } from 'livekit-client';
 import { useApp } from '@/context/app-context';
 import { generateAssistantReply } from '@/services/ai-service';
 import { executeDatabaseSql } from '@/services/database-service';
-import type { AssistantMessage, ConversationSession, VoiceOrbState } from '@/types';
+import type { AssistantMessage, ConversationSession, QueryResultSet, VoiceOrbState } from '@/types';
 import { cn, createId, downloadBlob, rowsToCSV } from '@/lib/utils';
 import { ConfirmationDialog } from '@/components/ui/ConfirmationDialog';
 import { VoiceOrb } from '@/components/voice/VoiceOrb';
@@ -23,7 +24,7 @@ const MOCK_CONVERSATION_TURNS = [
   'Show me orders from this week',
 ];
 
-const PROCESSING_STEPS = ['Understanding...', 'Finding your data...', 'Answering...'];
+const PROCESSING_STEPS = ['Listening...', 'Finding your data...', 'Answering...'];
 
 export default function VoiceAssistantPage() {
   const {
@@ -39,8 +40,9 @@ export default function VoiceAssistantPage() {
   const [activeConvId, setActiveConvId] = useState<string>(conversations[0]?.id ?? '');
   const [textInput, setTextInput] = useState('');
 
-  // Continuous live voice session state
+  // Live voice session state
   const [sessionActive, setSessionActive] = useState(false);
+  const [livekitConnected, setLivekitConnected] = useState(false);
   const [orbState, setOrbState] = useState<VoiceOrbState>('idle');
   const [durationSec, setDurationSec] = useState(0);
   const [audioLevel, setAudioLevel] = useState(0.2);
@@ -53,7 +55,7 @@ export default function VoiceAssistantPage() {
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
-  // Refs for clean async VAD & speech lifecycle control
+  // Refs for LiveKit + Browser VAD fallback lifecycle
   const sessionActiveRef = useRef(false);
   const orbStateRef = useRef<VoiceOrbState>('idle');
   const transcriptRef = useRef('');
@@ -68,10 +70,21 @@ export default function VoiceAssistantPage() {
   const speechDetectedRef = useRef(false);
   const mockTurnIdxRef = useRef(0);
 
+  // LiveKit Room & attached remote audio refs
+  const livekitRoomRef = useRef<Room | null>(null);
+  const remoteAudioElsRef = useRef<HTMLAudioElement[]>([]);
+  const pendingLivekitSqlRef = useRef<string | null>(null);
+  const pendingLivekitResultsRef = useRef<QueryResultSet | null>(null);
+  const activeConvIdRef = useRef(activeConvId);
+
   const activeConversation = useMemo(
     () => conversations.find((c) => c.id === activeConvId) ?? conversations[0],
     [conversations, activeConvId]
   );
+
+  useEffect(() => {
+    activeConvIdRef.current = activeConversation?.id ?? '';
+  }, [activeConversation?.id]);
 
   useEffect(() => {
     orbStateRef.current = orbState;
@@ -80,6 +93,12 @@ export default function VoiceAssistantPage() {
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [activeConversation?.messages.length]);
+
+  useEffect(() => {
+    remoteAudioElsRef.current.forEach((el) => {
+      el.muted = !audioOutputEnabled;
+    });
+  }, [audioOutputEnabled]);
 
   const clearTurnTimers = useCallback(() => {
     mockTimersRef.current.forEach(clearTimeout);
@@ -118,6 +137,16 @@ export default function VoiceAssistantPage() {
       audioCtxRef.current.close().catch(() => {});
       audioCtxRef.current = null;
     }
+    if (livekitRoomRef.current) {
+      livekitRoomRef.current.disconnect().catch(() => {});
+      livekitRoomRef.current = null;
+    }
+    remoteAudioElsRef.current.forEach((el) => {
+      el.srcObject = null;
+      el.remove();
+    });
+    remoteAudioElsRef.current = [];
+
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       window.speechSynthesis.cancel();
     }
@@ -133,6 +162,7 @@ export default function VoiceAssistantPage() {
   const stopLiveSession = useCallback(() => {
     sessionActiveRef.current = false;
     setSessionActive(false);
+    setLivekitConnected(false);
     setOrbState('idle');
     setVadSpeakingDetected(false);
     setAudioLevel(0.2);
@@ -140,10 +170,31 @@ export default function VoiceAssistantPage() {
     setAiCaption('');
     transcriptRef.current = '';
     speechDetectedRef.current = false;
+    pendingLivekitSqlRef.current = null;
+    pendingLivekitResultsRef.current = null;
     stopVoiceHardware();
   }, [stopVoiceHardware]);
 
-  // Ref for recursive VAD turn loop
+  const appendMessageToActiveConv = useCallback(
+    (msg: AssistantMessage) => {
+      const targetId = activeConvIdRef.current || conversations[0]?.id;
+      setConversations((prev) =>
+        prev.map((c) =>
+          c.id === targetId
+            ? {
+                ...c,
+                updatedAt: 'Just now',
+                preview: msg.content.slice(0, 64),
+                messages: [...c.messages, msg],
+              }
+            : c
+        )
+      );
+    },
+    [conversations, setConversations]
+  );
+
+  // Ref for recursive Browser VAD turn loop (fallback when LiveKit server isn't running)
   const beginListeningTurnRef = useRef<() => void>(() => {});
 
   const speakResponseInRealTime = useCallback(
@@ -157,7 +208,6 @@ export default function VoiceAssistantPage() {
       setVadSpeakingDetected(false);
       setAiCaption('');
 
-      // Real-time word caption stream so user sees & hears AI speaking like a person
       const words = text.split(' ');
       let wIdx = 0;
       const captionTimer = setInterval(() => {
@@ -168,9 +218,7 @@ export default function VoiceAssistantPage() {
         wIdx += 1;
         setAiCaption(words.slice(0, wIdx).join(' '));
         setAudioLevel(0.45 + ((wIdx % 5) * 0.1));
-        if (wIdx >= words.length) {
-          clearInterval(captionTimer);
-        }
+        if (wIdx >= words.length) clearInterval(captionTimer);
       }, 145);
       mockIntervalsRef.current.push(captionTimer);
 
@@ -181,9 +229,8 @@ export default function VoiceAssistantPage() {
           return;
         }
         setAiCaption('');
-        // Automatically return to listening for the next natural turn (no button click!)
         const nextTurnTimer = setTimeout(() => {
-          if (sessionActiveRef.current) {
+          if (sessionActiveRef.current && !livekitRoomRef.current) {
             beginListeningTurnRef.current();
           }
         }, 450);
@@ -212,6 +259,23 @@ export default function VoiceAssistantPage() {
       const cleaned = rawPrompt.trim();
       if (!cleaned) return;
 
+      // If connected to LiveKit Room, forward text input directly to the Python agent
+      if (livekitRoomRef.current && mode === 'text') {
+        try {
+          const payload = new TextEncoder().encode(
+            JSON.stringify({ type: 'user_text', text: cleaned })
+          );
+          await livekitRoomRef.current.localParticipant.publishData(payload, {
+            reliable: true,
+            topic: 'voicedb.commands',
+          });
+          setTextInput('');
+          return;
+        } catch {
+          // Fall through to HTTP /api/ai/ask if data publish fails
+        }
+      }
+
       clearTurnTimers();
       if (recognitionRef.current) {
         try {
@@ -222,22 +286,13 @@ export default function VoiceAssistantPage() {
         recognitionRef.current = null;
       }
 
-      const userMsg: AssistantMessage = {
+      appendMessageToActiveConv({
         id: createId('usr'),
         role: 'user',
         content: cleaned,
         timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
         inputMode: mode,
-      };
-
-      const targetId = activeConversation?.id ?? conversations[0]?.id;
-      setConversations((prev) =>
-        prev.map((c) =>
-          c.id === targetId
-            ? { ...c, updatedAt: 'Just now', preview: cleaned, messages: [...c.messages, userMsg] }
-            : c
-        )
-      );
+      });
 
       setTextInput('');
       setLiveTranscript('');
@@ -257,18 +312,7 @@ export default function VoiceAssistantPage() {
       });
       clearTimeout(pTimer);
 
-      setConversations((prev) =>
-        prev.map((c) =>
-          c.id === targetId
-            ? {
-                ...c,
-                updatedAt: 'Just now',
-                preview: reply.content.slice(0, 64),
-                messages: [...c.messages, reply],
-              }
-            : c
-        )
-      );
+      appendMessageToActiveConv(reply);
 
       if (sessionActiveRef.current) {
         speakResponseInRealTime(reply.content);
@@ -277,13 +321,11 @@ export default function VoiceAssistantPage() {
       }
     },
     [
-      activeConversation?.id,
       activeDatabase,
       activeSchemaTables,
+      appendMessageToActiveConv,
       clearTurnTimers,
-      conversations,
       securitySettings.readOnlyMode,
-      setConversations,
       speakResponseInRealTime,
     ]
   );
@@ -292,11 +334,9 @@ export default function VoiceAssistantPage() {
     const phrase =
       MOCK_CONVERSATION_TURNS[mockTurnIdxRef.current % MOCK_CONVERSATION_TURNS.length];
     mockTurnIdxRef.current += 1;
-
     const words = phrase.split(' ');
     let idx = 0;
 
-    // Brief natural pause before user "starts speaking", then stream words, then VAD silence auto-send
     const startDelay = setTimeout(() => {
       if (!sessionActiveRef.current || orbStateRef.current !== 'listening') return;
       setVadSpeakingDetected(true);
@@ -317,7 +357,6 @@ export default function VoiceAssistantPage() {
           setVadSpeakingDetected(false);
           setAudioLevel(0.2);
 
-          // VAD detects 900ms silence -> auto-submits without any "Done" button!
           silenceTimeoutRef.current = setTimeout(() => {
             if (sessionActiveRef.current && orbStateRef.current === 'listening') {
               handleTurnSubmit(transcriptRef.current, 'voice');
@@ -364,7 +403,6 @@ export default function VoiceAssistantPage() {
         speechDetectedRef.current = true;
         setVadSpeakingDetected(true);
 
-        // Reset VAD silence timer on every new spoken phrase -> auto-send after 1.1s pause!
         if (silenceTimeoutRef.current) clearTimeout(silenceTimeoutRef.current);
         silenceTimeoutRef.current = setTimeout(() => {
           if (sessionActiveRef.current && transcriptRef.current.trim()) {
@@ -372,9 +410,7 @@ export default function VoiceAssistantPage() {
           }
         }, 1100);
       };
-      rec.onerror = () => {
-        // Silently ignore transient speech recognition errors while VAD keeps running
-      };
+      rec.onerror = () => {};
       rec.start();
       recognitionRef.current = rec;
       return true;
@@ -384,7 +420,7 @@ export default function VoiceAssistantPage() {
   }, [handleTurnSubmit, voiceSettings.language]);
 
   const beginListeningTurn = useCallback(() => {
-    if (!sessionActiveRef.current) return;
+    if (!sessionActiveRef.current || livekitRoomRef.current) return;
     clearTurnTimers();
     setOrbState('listening');
     setLiveTranscript('');
@@ -394,9 +430,7 @@ export default function VoiceAssistantPage() {
 
     if (!voiceSettings.mockMode && mediaStreamRef.current) {
       const startedRec = startLiveSpeechRecognition();
-      if (!startedRec) {
-        startMockVadTurn();
-      }
+      if (!startedRec) startMockVadTurn();
     } else {
       startMockVadTurn();
     }
@@ -406,18 +440,10 @@ export default function VoiceAssistantPage() {
     beginListeningTurnRef.current = beginListeningTurn;
   }, [beginListeningTurn]);
 
-  const startLiveSession = useCallback(async () => {
-    if (sessionActiveRef.current) return;
-    sessionActiveRef.current = true;
-    setSessionActive(true);
-    setDurationSec(0);
+  const startBrowserVadFallback = useCallback(async () => {
+    setLivekitConnected(false);
     setOrbState('listening');
 
-    sessionTimerRef.current = setInterval(() => {
-      setDurationSec((s) => s + 1);
-    }, 1000);
-
-    // Attempt real Microphone + Web Audio VAD when Mock Mode is off
     if (!voiceSettings.mockMode && typeof navigator !== 'undefined' && navigator.mediaDevices) {
       try {
         const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
@@ -446,7 +472,6 @@ export default function VoiceAssistantPage() {
           const avg = sum / data.length / 255;
           setAudioLevel(avg);
 
-          // Barge-in VAD: if user speaks while AI is speaking, interrupt immediately!
           if (avg > 0.14) {
             if (orbStateRef.current === 'speaking') {
               if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
@@ -461,12 +486,181 @@ export default function VoiceAssistantPage() {
         };
         vadRafRef.current = requestAnimationFrame(monitorVad);
       } catch {
-        // Fallback smoothly to Mock VAD if mic is blocked/unavailable
+        // fallback cleanly to Mock VAD
       }
     }
 
     beginListeningTurn();
   }, [beginListeningTurn, voiceSettings.mockMode]);
+
+  const tryConnectLiveKit = useCallback(async (): Promise<boolean> => {
+    if (voiceSettings.mockMode) return false;
+    try {
+      const res = await fetch('/api/livekit/token', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          connectionUrl: activeDatabase.connectionUrl ?? '',
+          readOnly: securitySettings.readOnlyMode || activeDatabase.readOnly,
+        }),
+      });
+      const data = (await res.json()) as {
+        configured?: boolean;
+        url?: string;
+        token?: string;
+      };
+
+      if (!res.ok || !data.configured || !data.url || !data.token) {
+        return false;
+      }
+
+      const room = new Room();
+      livekitRoomRef.current = room;
+
+      room.on(RoomEvent.TrackSubscribed, (track: RemoteTrack) => {
+        if (track.kind === Track.Kind.Audio) {
+          const el = track.attach() as HTMLAudioElement;
+          el.autoplay = true;
+          el.muted = !audioOutputEnabled;
+          document.body.appendChild(el);
+          remoteAudioElsRef.current.push(el);
+        }
+      });
+
+      room.on(RoomEvent.ActiveSpeakersChanged, (speakers) => {
+        const speakingNow = speakers.length > 0;
+        setVadSpeakingDetected(speakingNow);
+        setAudioLevel(speakingNow ? 0.78 : 0.22);
+      });
+
+      room.on(RoomEvent.DataReceived, (payload: Uint8Array, _p, _kind, topic?: string) => {
+        if (topic && topic !== 'voicedb.events') return;
+        try {
+          const ev = JSON.parse(new TextDecoder().decode(payload)) as {
+            type: string;
+            text?: string;
+            isFinal?: boolean;
+            state?: string;
+            phase?: string;
+            role?: 'user' | 'assistant';
+            sql?: string;
+            results?: QueryResultSet;
+            reason?: string;
+          };
+
+          if (ev.type === 'user_transcript') {
+            setLiveTranscript(ev.text ?? '');
+            setVadSpeakingDetected(!ev.isFinal);
+          } else if (ev.type === 'agent_state') {
+            if (ev.state === 'speaking') setOrbState('speaking');
+            else if (ev.state === 'processing') {
+              setOrbState('processing');
+              if (ev.phase) setProcessingPhase(ev.phase);
+            } else {
+              setOrbState('listening');
+              setAiCaption('');
+            }
+          } else if (ev.type === 'sql_generated' && ev.sql) {
+            pendingLivekitSqlRef.current = ev.sql;
+          } else if (ev.type === 'query_results' && ev.results) {
+            pendingLivekitResultsRef.current = ev.results;
+            if (ev.sql) pendingLivekitSqlRef.current = ev.sql;
+          } else if (ev.type === 'mutation_blocked') {
+            pushToast({
+              title: 'Blocked by safety guardrail',
+              description: ev.reason,
+              variant: 'warning',
+            });
+          } else if (ev.type === 'conversation_message' && ev.text && ev.role) {
+            const msg: AssistantMessage = {
+              id: createId(ev.role === 'user' ? 'usr' : 'msg'),
+              role: ev.role,
+              content: ev.text,
+              timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+              inputMode: 'voice',
+              ...(ev.role === 'assistant'
+                ? {
+                    sql: pendingLivekitSqlRef.current ?? undefined,
+                    results: pendingLivekitResultsRef.current ?? undefined,
+                    sqlStatus: pendingLivekitSqlRef.current ? 'executed' : 'none',
+                  }
+                : {}),
+            };
+            if (ev.role === 'assistant') {
+              setAiCaption(ev.text);
+              pendingLivekitSqlRef.current = null;
+              pendingLivekitResultsRef.current = null;
+            } else {
+              setLiveTranscript('');
+            }
+            appendMessageToActiveConv(msg);
+          }
+        } catch {
+          // Ignore non-JSON packets
+        }
+      });
+
+      room.on(RoomEvent.Disconnected, () => {
+        if (sessionActiveRef.current) {
+          stopLiveSession();
+        }
+      });
+
+      await room.connect(data.url, data.token);
+      await room.localParticipant.setMicrophoneEnabled(true);
+
+      setLivekitConnected(true);
+      setOrbState('listening');
+      pushToast({
+        title: 'Connected to LiveKit Voice Agent',
+        description: 'Deepgram + Cartesia + gpt-4o-mini active.',
+        variant: 'success',
+      });
+      return true;
+    } catch {
+      if (livekitRoomRef.current) {
+        livekitRoomRef.current.disconnect().catch(() => {});
+        livekitRoomRef.current = null;
+      }
+      return false;
+    }
+  }, [
+    activeDatabase.connectionUrl,
+    activeDatabase.readOnly,
+    appendMessageToActiveConv,
+    audioOutputEnabled,
+    pushToast,
+    securitySettings.readOnlyMode,
+    stopLiveSession,
+    voiceSettings.mockMode,
+  ]);
+
+  const startLiveSession = useCallback(async () => {
+    if (sessionActiveRef.current) return;
+    sessionActiveRef.current = true;
+    setSessionActive(true);
+    setDurationSec(0);
+    setOrbState('processing');
+    setProcessingPhase('Connecting voice...');
+
+    sessionTimerRef.current = setInterval(() => {
+      setDurationSec((s) => s + 1);
+    }, 1000);
+
+    const connectedToLiveKit = await tryConnectLiveKit();
+    if (!sessionActiveRef.current) return;
+
+    if (!connectedToLiveKit) {
+      if (!voiceSettings.mockMode) {
+        pushToast({
+          title: 'Using Browser VAD Mode',
+          description: 'Start livekit-server --dev & Python agent for LiveKit WebRTC.',
+          variant: 'info',
+        });
+      }
+      await startBrowserVadFallback();
+    }
+  }, [pushToast, startBrowserVadFallback, tryConnectLiveKit, voiceSettings.mockMode]);
 
   const toggleVoiceSession = useCallback(() => {
     if (sessionActiveRef.current) {
@@ -573,9 +767,10 @@ export default function VoiceAssistantPage() {
           </button>
         </div>
 
-        {/* Fixed Real-Time VAD Voice Orb */}
+        {/* Fixed Real-Time VAD / LiveKit Voice Orb */}
         <VoiceOrb
           sessionActive={sessionActive}
+          livekitConnected={livekitConnected}
           state={orbState}
           durationSec={durationSec}
           audioLevel={audioLevel}
@@ -595,17 +790,7 @@ export default function VoiceAssistantPage() {
               <button
                 key={prompt}
                 type="button"
-                onClick={() => {
-                  if (!sessionActiveRef.current) {
-                    sessionActiveRef.current = true;
-                    setSessionActive(true);
-                    setDurationSec(0);
-                    sessionTimerRef.current = setInterval(() => {
-                      setDurationSec((s) => s + 1);
-                    }, 1000);
-                  }
-                  handleTurnSubmit(prompt, 'voice');
-                }}
+                onClick={() => handleTurnSubmit(prompt, livekitRoomRef.current ? 'text' : 'voice')}
                 className="rounded-lg border border-[#242C3A] bg-[#121722] px-3 py-2 text-left text-xs text-[#D1D7E2] hover:border-[#8B7CFF]/50 hover:text-[#F5F7FA] transition-colors"
               >
                 {prompt}

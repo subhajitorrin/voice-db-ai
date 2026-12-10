@@ -9,6 +9,7 @@ import { AudioWaveform } from '@/components/voice/AudioWaveform';
 
 export function VoiceOrb({
   sessionActive,
+  livekitConnected = false,
   state,
   durationSec,
   audioLevel,
@@ -21,6 +22,7 @@ export function VoiceOrb({
   className,
 }: {
   sessionActive: boolean;
+  livekitConnected?: boolean;
   state: VoiceOrbState;
   durationSec: number;
   audioLevel: number;
@@ -90,7 +92,7 @@ export function VoiceOrb({
         />
         <span>
           {sessionActive
-            ? `Live Voice · ${formatTimerSeconds(durationSec)}`
+            ? `${livekitConnected ? 'LiveKit Agent' : 'Live Voice'} · ${formatTimerSeconds(durationSec)}`
             : 'Hands-free Voice Agent'}
         </span>
       </div>
