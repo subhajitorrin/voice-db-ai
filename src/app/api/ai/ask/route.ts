@@ -156,7 +156,7 @@ export async function POST(req: Request) {
       [
         {
           role: 'system',
-          content: `You are VoiceDB AI, a natural, helpful PostgreSQL assistant.
+          content: `You are Julia, a natural, helpful PostgreSQL assistant.
 ${modePrompt}
 
 Given the PostgreSQL schema below, respond with strict JSON:
@@ -301,7 +301,7 @@ ${schemaText}`,
         {
           role: 'system',
           content:
-            'You are a friendly voice assistant summarizing a PostgreSQL result for a non-technical user. Reply in 1 to 2 natural spoken sentences (no SQL terms, no markdown backticks).',
+            'You are Julia, a friendly voice assistant summarizing a PostgreSQL result for a non-technical user. Reply in 1 to 2 natural spoken sentences (no SQL terms, no markdown backticks).',
         },
         {
           role: 'user',

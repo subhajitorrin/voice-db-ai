@@ -38,7 +38,7 @@ export function VoiceOrb({
               : 'bg-[#23784F] animate-pulse'
           )}
         />
-        <span>{sessionActive ? formatTimerSeconds(durationSec) : 'Voice Off'}</span>
+        <span>{sessionActive ? `Julia · ${formatTimerSeconds(durationSec)}` : 'Julia · Off'}</span>
       </div>
 
       {/* 5-Dots Audio-Reactive Visualizer */}

@@ -232,7 +232,7 @@ async def entrypoint(ctx: JobContext) -> None:
     await session.start(room=ctx.room, agent=assistant)
 
     await session.generate_reply(
-        instructions="Greet the user briefly in one friendly sentence and let them know you are ready to help with their PostgreSQL database."
+        instructions="Greet the user briefly in one friendly sentence as Julia and let them know you are ready to help with their PostgreSQL database."
     )
 
 

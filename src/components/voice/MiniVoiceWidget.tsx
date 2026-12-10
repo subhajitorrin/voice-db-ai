@@ -26,6 +26,7 @@ export function MiniVoiceWidget() {
     <>
       {!isVoicePage && sessionActive && (
         <div className="fixed bottom-5 right-5 z-40 flex items-center gap-3 rounded-full border border-[#262626] bg-[#111111] px-4 py-2 shadow-[0_8px_30px_rgba(0,0,0,0.65)]">
+          <span className="text-xs font-medium text-[#FFFFFF]">Julia</span>
           <FiveDotsVisualizer
             bands={agentBands}
             active={sessionActive}
