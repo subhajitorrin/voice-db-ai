@@ -1,0 +1,83 @@
+@import "tailwindcss";
+
+@theme inline {
+  --color-bg-base: #090B10;
+  --color-bg-sidebar: #0D1017;
+  --color-surface-primary: #121722;
+  --color-surface-secondary: #171D29;
+  --color-border-subtle: #242C3A;
+  --color-text-primary: #F5F7FA;
+  --color-text-secondary: #929BAB;
+  --color-accent: #8B7CFF;
+  --color-accent-hover: #7968F5;
+  --color-success: #32C48D;
+  --color-warning: #F5B84B;
+  --color-danger: #F06B75;
+
+  --font-sans: "Inter", "Geist", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-mono: "JetBrains Mono", "Geist Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+:root {
+  --font-jetbrains: "JetBrains Mono", "Geist Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  color-scheme: dark;
+  --bg-base: #090B10;
+  --bg-sidebar: #0D1017;
+  --surface-primary: #121722;
+  --surface-secondary: #171D29;
+  --border-subtle: #242C3A;
+  --text-primary: #F5F7FA;
+  --text-secondary: #929BAB;
+  --accent: #8B7CFF;
+}
+
+* {
+  border-color: #242C3A;
+}
+
+html,
+body {
+  background-color: #090B10;
+  color: #F5F7FA;
+  font-family: "Inter", "Geist", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Precision dark scrollbars */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+::-webkit-scrollbar-track {
+  background: #090B10;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #242C3A;
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #364154;
+}
+
+/* Reduced motion compliance */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Subtle grid texture for hero and voice stage */
+.bg-subtle-grid {
+  background-image: linear-gradient(to right, rgba(36, 44, 58, 0.28) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(36, 44, 58, 0.28) 1px, transparent 1px);
+  background-size: 48px 48px;
+}
