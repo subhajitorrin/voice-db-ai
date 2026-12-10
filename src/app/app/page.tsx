@@ -116,12 +116,22 @@ export default function VoiceAssistantPage() {
     return latestResultMsg?.results ?? null;
   }, [liveActivity?.results, latestResultMsg?.results]);
 
+  const lastSwitchedResultRef = React.useRef<string | null>(null);
+
   React.useEffect(() => {
-    if (latestResultMsg?.id || (liveActivity?.results && liveActivity.results.rows.length > 0)) {
+    const hasLive = Boolean(liveActivity?.results && liveActivity.results.rows.length > 0);
+    const key = hasLive
+      ? `live-${liveActivity?.updatedAt}`
+      : latestResultMsg?.id
+      ? `msg-${latestResultMsg.id}`
+      : null;
+
+    if (key && key !== lastSwitchedResultRef.current) {
+      lastSwitchedResultRef.current = key;
       setRightView('data');
       setDataPage(1);
     }
-  }, [latestResultMsg?.id, liveActivity?.results]);
+  }, [latestResultMsg?.id, liveActivity?.results, liveActivity?.updatedAt]);
 
   React.useEffect(() => {
     const onExportCsv = () => {
