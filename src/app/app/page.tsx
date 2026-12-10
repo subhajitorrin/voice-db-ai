@@ -17,6 +17,7 @@ import type { AssistantMessage, ConversationSession } from '@/types';
 import { cn, createId, downloadBlob, rowsToCSV } from '@/lib/utils';
 import { ConfirmationDialog } from '@/components/ui/ConfirmationDialog';
 import { VoiceOrb } from '@/components/voice/VoiceOrb';
+import { SchemaVisualizer } from '@/components/schema/SchemaVisualizer';
 import { ResultsPanel } from '@/components/voice/ResultsPanel';
 
 const SUGGESTED_PROMPTS = [
@@ -211,8 +212,13 @@ export default function VoiceAssistantPage() {
         </div>
       </section>
 
-      {/* RIGHT PANEL: Blank Black Background */}
-      <section className="hidden lg:block flex-1 bg-[#000000]" />
+      {/* RIGHT PANEL: Interactive Database Schema Visualizer */}
+      <section className="hidden lg:block flex-1 bg-[#000000]">
+        <SchemaVisualizer
+          tables={activeSchemaTables}
+          databaseName={activeDatabase?.name}
+        />
+      </section>
 
       <ConfirmationDialog
         open={Boolean(pendingApproval)}
