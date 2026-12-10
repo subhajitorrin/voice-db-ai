@@ -2,25 +2,16 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import dynamic from 'next/dynamic';
-import {
-  BookmarkPlus,
-  CheckCircle2,
-  Loader2,
-  Play,
-  Sparkles,
-  Wand2,
-} from 'lucide-react';
+import { CheckCircle2, Loader2, Play, Sparkles, Wand2 } from 'lucide-react';
 import { useApp } from '@/context/app-context';
 import { SAMPLE_CUSTOMERS, SAMPLE_ORDERS } from '@/data/acme-commerce';
 import { executeSimulatedSql } from '@/services/database-service';
 import { explainSqlQuery } from '@/services/ai-service';
 import type { QueryResultSet } from '@/types';
-import { DatabaseSelector } from '@/components/ui/DatabaseSelector';
 import { SchemaTree } from '@/components/schema/SchemaTree';
 import { QueryResultsTable } from '@/components/ui/QueryResultsTable';
 import { ConfirmationDialog } from '@/components/ui/ConfirmationDialog';
 import { ErrorState } from '@/components/ui/States';
-import { cn } from '@/lib/utils';
 
 const MonacoEditor = dynamic(() => import('@monaco-editor/react'), {
   ssr: false,
@@ -61,7 +52,6 @@ export default function SqlEditorPage() {
     activeDatabase,
     pendingSqlForEditor,
     setPendingSqlForEditor,
-    addQueryHistory,
     securitySettings,
     pushToast,
   } = useApp();
@@ -71,7 +61,6 @@ export default function SqlEditorPage() {
   const [result, setResult] = useState<QueryResultSet | null>(INITIAL_SQL_RESULT);
   const [error, setError] = useState<string | null>(null);
   const [explanation, setExplanation] = useState<string | null>(null);
-  const [bottomTab, setBottomTab] = useState<'results' | 'columns'>('results');
   const [confirmMutationOpen, setConfirmMutationOpen] = useState(false);
 
   const runQuery = useCallback(
@@ -107,50 +96,18 @@ export default function SqlEditorPage() {
       if (res.error) {
         setError(res.error);
         setResult(null);
-        addQueryHistory({
-          id: `qh-${Date.now()}`,
-          name: sql.trim().split('\n')[0].slice(0, 46),
-          sql,
-          databaseId: activeDatabase.id,
-          databaseName: activeDatabase.name,
-          status: 'error',
-          type: res.queryType,
-          durationMs: 9,
-          rowCount: 0,
-          timestamp: 'Just now',
-          source: 'sql_editor',
-          errorMessage: res.error,
-        });
       } else if (res.result) {
         setResult(res.result);
-        setBottomTab('results');
-        addQueryHistory({
-          id: `qh-${Date.now()}`,
-          name: sql.trim().split('\n')[0].slice(0, 46),
-          sql,
-          databaseId: activeDatabase.id,
-          databaseName: activeDatabase.name,
-          status: 'success',
-          type: res.queryType,
-          durationMs: res.result.executionTimeMs,
-          rowCount: res.result.rowCount,
-          timestamp: 'Just now',
-          source: 'sql_editor',
-        });
       }
     },
     [
-      activeDatabase.id,
-      activeDatabase.name,
       activeDatabase.readOnly,
-      addQueryHistory,
       securitySettings.readOnlyMode,
       securitySettings.requireMutationConfirmation,
       sql,
     ]
   );
 
-  // Clear pending SQL handoff after initialization
   useEffect(() => {
     if (pendingSqlForEditor) {
       setPendingSqlForEditor(null);
@@ -160,63 +117,33 @@ export default function SqlEditorPage() {
   const handleFormatSql = () => {
     const formatted = sql
       .replace(/\s+/g, ' ')
-      .replace(/\b(SELECT|FROM|JOIN|LEFT JOIN|INNER JOIN|WHERE|GROUP BY|ORDER BY|LIMIT|ON)\b/gi, (m) => `\n${m.toUpperCase()}`)
+      .replace(
+        /\b(SELECT|FROM|JOIN|LEFT JOIN|INNER JOIN|WHERE|GROUP BY|ORDER BY|LIMIT|ON)\b/gi,
+        (m) => `\n${m.toUpperCase()}`
+      )
       .trim();
     setSql(formatted);
     pushToast({ title: 'SQL formatted', variant: 'info' });
   };
 
-  const handleExplain = () => {
-    setExplanation(explainSqlQuery(sql));
-  };
-
-  const handleSaveQuery = () => {
-    addQueryHistory({
-      id: `qh-saved-${Date.now()}`,
-      name: `Saved: ${sql.trim().split('\n')[0].slice(0, 36)}`,
-      sql,
-      databaseId: activeDatabase.id,
-      databaseName: activeDatabase.name,
-      status: 'success',
-      type: 'read',
-      durationMs: result?.executionTimeMs ?? 20,
-      rowCount: result?.rowCount ?? 0,
-      timestamp: 'Saved just now',
-      source: 'sql_editor',
-    });
-    pushToast({
-      title: 'Query saved to History',
-      description: 'Accessible anytime from Query History.',
-      variant: 'success',
-    });
-  };
-
   return (
     <div className="flex h-[calc(100vh-3.5rem)] flex-col lg:flex-row overflow-hidden">
-      {/* Left Schema Explorer */}
-      <aside className="hidden md:flex w-64 shrink-0 flex-col border-r border-[#242C3A] bg-[#0D1017]">
-        <div className="border-b border-[#242C3A] p-3">
-          <DatabaseSelector compact />
-        </div>
+      <aside className="hidden md:flex w-60 shrink-0 flex-col border-r border-[#242C3A] bg-[#0D1017]">
         <SchemaTree
           compact
-          onSelectTable={(tbl) => {
-            pushToast({ title: `Selected ${tbl}`, description: 'Click a column to insert.', variant: 'info' });
-          }}
+          onSelectTable={() => {}}
           onInsertSnippet={(snippet) => setSql((prev) => `${prev}\n-- ${snippet}`)}
         />
       </aside>
 
-      {/* Main Editor & Results Split */}
       <div className="flex min-w-0 flex-1 flex-col bg-[#090B10]">
-        {/* Toolbar */}
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#242C3A] bg-[#0D1017] px-4 py-2.5">
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               disabled={running}
               onClick={() => runQuery(false)}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-[#8B7CFF] px-3.5 py-1.5 text-xs font-medium text-white hover:bg-[#7968F5] disabled:opacity-60 transition-colors"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#8B7CFF] px-3.5 py-1.5 text-xs font-medium text-white hover:bg-[#7968F5] disabled:opacity-60"
             >
               {running ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -232,43 +159,27 @@ export default function SqlEditorPage() {
               className="inline-flex items-center gap-1.5 rounded-lg border border-[#242C3A] bg-[#121722] px-3 py-1.5 text-xs font-medium text-[#F5F7FA] hover:border-[#344054]"
             >
               <Wand2 className="h-3.5 w-3.5 text-[#929BAB]" />
-              Format SQL
+              Format
             </button>
 
             <button
               type="button"
-              onClick={handleExplain}
+              onClick={() => setExplanation(explainSqlQuery(sql))}
               className="inline-flex items-center gap-1.5 rounded-lg border border-[#242C3A] bg-[#121722] px-3 py-1.5 text-xs font-medium text-[#F5F7FA] hover:border-[#8B7CFF]/40"
             >
               <Sparkles className="h-3.5 w-3.5 text-[#8B7CFF]" />
-              Explain query
-            </button>
-
-            <button
-              type="button"
-              onClick={handleSaveQuery}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[#242C3A] bg-[#121722] px-3 py-1.5 text-xs font-medium text-[#F5F7FA] hover:border-[#344054]"
-            >
-              <BookmarkPlus className="h-3.5 w-3.5 text-[#929BAB]" />
-              Save query
+              Explain
             </button>
           </div>
 
-          <div className="flex items-center gap-2 text-xs">
-            {running ? (
-              <span className="text-[#F5B84B]">Executing...</span>
-            ) : error ? (
-              <span className="text-[#F06B75]">Failed</span>
-            ) : result ? (
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-[#32C48D]/25 bg-[#32C48D]/10 px-2.5 py-0.5 text-[11px] font-medium text-[#32C48D]">
-                <CheckCircle2 className="h-3 w-3" />
-                {result.rowCount} rows · {result.executionTimeMs} ms
-              </span>
-            ) : null}
-          </div>
+          {result && !error && (
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-[#32C48D]/25 bg-[#32C48D]/10 px-2.5 py-0.5 text-[11px] font-medium text-[#32C48D]">
+              <CheckCircle2 className="h-3 w-3" />
+              {result.rowCount} rows · {result.executionTimeMs} ms
+            </span>
+          )}
         </div>
 
-        {/* AI Query Explanation Banner */}
         {explanation && (
           <div className="flex items-start justify-between gap-3 border-b border-[#8B7CFF]/25 bg-[#8B7CFF]/8 px-4 py-2.5 text-xs text-[#E2E6EF]">
             <div className="flex items-start gap-2">
@@ -285,7 +196,6 @@ export default function SqlEditorPage() {
           </div>
         )}
 
-        {/* Monaco SQL Editor */}
         <div className="h-[46%] min-h-[220px] border-b border-[#242C3A]">
           <MonacoEditor
             height="100%"
@@ -306,10 +216,8 @@ export default function SqlEditorPage() {
                   'editor.background': '#090B10',
                   'editor.foreground': '#F5F7FA',
                   'editorLineNumber.foreground': '#4E596B',
-                  'editorLineNumber.activeForeground': '#929BAB',
                   'editor.lineHighlightBackground': '#121722',
                   'editorCursor.foreground': '#8B7CFF',
-                  'editor.selectionBackground': '#8B7CFF33',
                 },
               });
             }}
@@ -322,84 +230,23 @@ export default function SqlEditorPage() {
               padding: { top: 14, bottom: 14 },
               scrollBeyondLastLine: false,
               automaticLayout: true,
-              tabSize: 4,
             }}
           />
         </div>
 
-        {/* Bottom Results Panel */}
-        <div className="flex flex-1 flex-col overflow-hidden bg-[#0D1017]">
-          <div className="flex items-center justify-between border-b border-[#242C3A] px-4 py-2">
-            <div className="flex items-center gap-1">
-              <button
-                type="button"
-                onClick={() => setBottomTab('results')}
-                className={cn(
-                  'rounded-md px-3 py-1 text-xs font-medium transition-colors',
-                  bottomTab === 'results'
-                    ? 'bg-[#171D29] text-[#F5F7FA]'
-                    : 'text-[#929BAB] hover:text-[#F5F7FA]'
-                )}
-              >
-                Results {result ? `(${result.rowCount})` : ''}
-              </button>
-              <button
-                type="button"
-                onClick={() => setBottomTab('columns')}
-                className={cn(
-                  'rounded-md px-3 py-1 text-xs font-medium transition-colors',
-                  bottomTab === 'columns'
-                    ? 'bg-[#171D29] text-[#F5F7FA]'
-                    : 'text-[#929BAB] hover:text-[#F5F7FA]'
-                )}
-              >
-                Columns &amp; Types {result ? `(${result.columns.length})` : ''}
-              </button>
-            </div>
-            <span className="text-[11px] font-mono text-[#6E788B]">
-              {activeDatabase.database}
-            </span>
-          </div>
-
-          <div className="flex-1 overflow-y-auto p-4">
-            {error ? (
-              <ErrorState title="PostgreSQL Error" message={error} onRetry={() => runQuery(false)} />
-            ) : !result ? (
-              <p className="text-xs text-[#929BAB]">Run a query to inspect results.</p>
-            ) : bottomTab === 'results' ? (
-              <QueryResultsTable
-                result={result}
-                pageSize={8}
-                exportName="voicedb_sql_export"
-              />
-            ) : (
-              <div className="overflow-hidden rounded-lg border border-[#242C3A] bg-[#121722]">
-                <table className="w-full text-left text-xs">
-                  <thead>
-                    <tr className="border-b border-[#242C3A] text-[#929BAB]">
-                      <th className="px-4 py-2.5 font-medium">Column Name</th>
-                      <th className="px-4 py-2.5 font-medium">PostgreSQL Type</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[#242C3A]/70">
-                    {result.columns.map((c) => (
-                      <tr key={c.name}>
-                        <td className="px-4 py-2.5 font-mono text-[#F5F7FA]">{c.name}</td>
-                        <td className="px-4 py-2.5 font-mono text-[#8B7CFF]">{c.type}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </div>
+        <div className="flex-1 overflow-y-auto bg-[#0D1017] p-4">
+          {error ? (
+            <ErrorState title="PostgreSQL Error" message={error} onRetry={() => runQuery(false)} />
+          ) : result ? (
+            <QueryResultsTable result={result} pageSize={8} exportName="voicedb_sql_export" />
+          ) : null}
         </div>
       </div>
 
       <ConfirmationDialog
         open={confirmMutationOpen}
         title="Confirm Database Mutation"
-        description="You are about to execute a write statement in the SQL Editor. Confirm to simulate execution."
+        description="Confirm execution of this write statement."
         sqlPreview={sql}
         confirmLabel="Execute statement"
         destructive

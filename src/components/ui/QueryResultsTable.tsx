@@ -9,8 +9,8 @@ import {
   ChevronRight,
   Download,
 } from 'lucide-react';
-import type { ExportFormat, QueryResultSet } from '@/types';
-import { cn, createId, downloadBlob, formatINR, rowsToCSV, rowsToExcelXML } from '@/lib/utils';
+import type { QueryResultSet } from '@/types';
+import { cn, downloadBlob, formatINR, rowsToCSV } from '@/lib/utils';
 import { useApp } from '@/context/app-context';
 
 const MONEY_COLUMN_HINT = /(amount|revenue|price|total|inr|cost|spend|monthly_inr)/i;
@@ -19,7 +19,7 @@ export function QueryResultsTable({
   result,
   pageSize = 6,
   compact = false,
-  exportName = 'voicedb_query_results',
+  exportName = 'voicedb_results',
   showExports = true,
   className,
 }: {
@@ -33,7 +33,7 @@ export function QueryResultsTable({
   const [sortCol, setSortCol] = useState<string | null>(null);
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
   const [page, setPage] = useState(1);
-  const { addExportItem, activeDatabase, pushToast } = useApp();
+  const { pushToast } = useApp();
 
   const sortedRows = useMemo(() => {
     if (!sortCol) return result.rows;
@@ -66,32 +66,18 @@ export function QueryResultsTable({
     setPage(1);
   };
 
-  const handleExport = (format: ExportFormat) => {
+  const handleExport = (format: 'CSV' | 'JSON') => {
     if (format === 'CSV') {
-      downloadBlob(rowsToCSV(result.columns, result.rows), `${exportName}.csv`, 'text/csv;charset=utf-8;');
-    } else if (format === 'XLSX') {
       downloadBlob(
-        rowsToExcelXML(result.columns, result.rows, exportName),
-        `${exportName}.xls`,
-        'application/vnd.ms-excel'
+        rowsToCSV(result.columns, result.rows),
+        `${exportName}.csv`,
+        'text/csv;charset=utf-8;'
       );
     } else {
       downloadBlob(JSON.stringify(result.rows, null, 2), `${exportName}.json`, 'application/json');
     }
-    addExportItem({
-      id: createId('exp'),
-      name: exportName,
-      format,
-      sourceQuery: `Returned ${result.rowCount} rows`,
-      recordCount: result.rowCount,
-      fileSizeLabel: `${Math.max(1.2, (result.rowCount * 0.24)).toFixed(1)} KB`,
-      createdAt: 'Just now',
-      databaseName: activeDatabase.name,
-      datasetKey: 'top_customers',
-    });
     pushToast({
-      title: `Exported ${format} file`,
-      description: `${exportName} (${result.rowCount} rows) saved to Downloads & Exports.`,
+      title: `Downloaded ${exportName}.${format.toLowerCase()}`,
       variant: 'success',
     });
   };
@@ -106,7 +92,7 @@ export function QueryResultsTable({
 
         {showExports && (
           <div className="flex items-center gap-1.5">
-            {(['CSV', 'XLSX', 'JSON'] as ExportFormat[]).map((fmt) => (
+            {(['CSV', 'JSON'] as const).map((fmt) => (
               <button
                 key={fmt}
                 type="button"
@@ -139,7 +125,6 @@ export function QueryResultsTable({
                     className="inline-flex items-center gap-1.5 hover:text-[#F5F7FA] transition-colors"
                   >
                     <span className="font-mono text-[#F5F7FA]">{col.name}</span>
-                    <span className="text-[10px] text-[#647084]">{col.type}</span>
                     {sortCol === col.name ? (
                       sortDir === 'asc' ? (
                         <ArrowUp className="h-3 w-3 text-[#8B7CFF]" />
@@ -156,10 +141,7 @@ export function QueryResultsTable({
           </thead>
           <tbody className="divide-y divide-[#242C3A]/70">
             {pagedRows.map((row, idx) => (
-              <tr
-                key={idx}
-                className="transition-colors hover:bg-[#171D29]/55"
-              >
+              <tr key={idx} className="transition-colors hover:bg-[#171D29]/55">
                 {result.columns.map((col) => {
                   const raw = row[col.name];
                   const isMoney =
@@ -167,7 +149,8 @@ export function QueryResultsTable({
                     MONEY_COLUMN_HINT.test(col.name) &&
                     !col.name.includes('id');
 
-                  let display: React.ReactNode = raw === null || raw === undefined ? 'NULL' : String(raw);
+                  let display: React.ReactNode =
+                    raw === null || raw === undefined ? 'NULL' : String(raw);
                   if (isMoney && typeof raw === 'number') {
                     display = <span className="font-mono text-[#F5F7FA]">{formatINR(raw)}</span>;
                   } else if (col.name.includes('status')) {

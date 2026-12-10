@@ -38,9 +38,7 @@ export function DatabaseSelector({
         )}
       >
         <div className="flex min-w-0 items-center gap-2">
-          <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-[#171D29] text-[#8B7CFF] border border-[#242C3A]">
-            <Database className="h-3.5 w-3.5" />
-          </div>
+          <Database className="h-3.5 w-3.5 shrink-0 text-[#8B7CFF]" />
           <div className="min-w-0">
             <div className="flex items-center gap-1.5">
               <span className="truncate font-medium text-[#F5F7FA]">{activeDatabase.name}</span>
@@ -64,11 +62,8 @@ export function DatabaseSelector({
       </button>
 
       {open && (
-        <div className="absolute left-0 right-0 z-40 mt-1.5 min-w-[230px] rounded-lg border border-[#242C3A] bg-[#121722] p-1.5 shadow-2xl">
-          <div className="px-2 py-1 text-[10px] font-medium uppercase tracking-wider text-[#929BAB]">
-            Connected Databases
-          </div>
-          <div className="mt-0.5 space-y-0.5">
+        <div className="absolute left-0 right-0 z-40 mt-1.5 min-w-[210px] rounded-lg border border-[#242C3A] bg-[#121722] p-1.5 shadow-2xl">
+          <div className="space-y-0.5">
             {databases.map((db) => {
               const selected = db.id === activeDatabase.id;
               return (
@@ -80,7 +75,6 @@ export function DatabaseSelector({
                     setOpen(false);
                     pushToast({
                       title: `Switched to ${db.name}`,
-                      description: `${db.database} (${db.postgresVersion})`,
                       variant: 'info',
                     });
                   }}
@@ -95,11 +89,7 @@ export function DatabaseSelector({
                     <div className="flex items-center gap-1.5">
                       <span className="h-1.5 w-1.5 rounded-full bg-[#32C48D]" />
                       <span className="truncate font-medium text-[#F5F7FA]">{db.name}</span>
-                      {db.readOnly && <Lock className="h-2.5 w-2.5 text-[#929BAB]" />}
                     </div>
-                    <p className="truncate pl-3 text-[10px] font-mono text-[#929BAB]">
-                      {db.host}
-                    </p>
                   </div>
                   {selected && <Check className="h-3.5 w-3.5 shrink-0 text-[#8B7CFF]" />}
                 </button>
@@ -108,12 +98,12 @@ export function DatabaseSelector({
           </div>
           <div className="mt-1.5 border-t border-[#242C3A] pt-1.5">
             <Link
-              href="/onboarding"
+              href="/app/connections"
               onClick={() => setOpen(false)}
               className="flex items-center gap-2 rounded-md px-2 py-1.5 text-xs text-[#8B7CFF] hover:bg-[#8B7CFF]/10 transition-colors"
             >
               <Plus className="h-3.5 w-3.5" />
-              Connect new database
+              Manage connections
             </Link>
           </div>
         </div>
