@@ -64,12 +64,12 @@ export default function HomePage() {
   };
 
   return (
-    <div className="flex min-h-screen flex-col bg-[#090B10] text-[#F5F7FA] bg-subtle-grid">
-      <header className="flex h-16 items-center justify-between border-b border-[#242C3A] px-6">
+    <div className="flex min-h-screen flex-col bg-[#000000] text-[#FFFFFF] bg-subtle-grid">
+      <header className="flex h-16 items-center justify-between border-b border-[#262626] bg-[#0A0A0A]/90 px-6 backdrop-blur-sm">
         <BrandLogo />
         <Link
           href="/app"
-          className="inline-flex items-center gap-1.5 rounded-lg bg-[#8B7CFF] px-3.5 py-2 text-xs font-medium text-white hover:bg-[#7968F5] transition-colors"
+          className="inline-flex items-center gap-1.5 rounded-lg bg-[#1A5F3D] px-3.5 py-2 text-xs font-medium text-white hover:bg-[#23784F] active:bg-[#FFFFFF] transition-colors"
         >
           Open Workspace
           <ArrowRight className="h-3.5 w-3.5" />
@@ -79,14 +79,14 @@ export default function HomePage() {
       <main className="flex flex-1 items-center justify-center px-4 py-16">
         <div className="w-full max-w-2xl text-center space-y-8">
           <div className="space-y-4">
-            <span className="inline-flex items-center gap-2 rounded-full border border-[#8B7CFF]/30 bg-[#8B7CFF]/10 px-3 py-1 text-xs font-medium text-[#C7C0FF]">
-              <Mic className="h-3.5 w-3.5 text-[#8B7CFF]" />
+            <span className="inline-flex items-center gap-2 rounded-full border border-[#67B98B]/45 bg-[#171717] px-3 py-1 text-xs font-medium text-[#FFFFFF]">
+              <Mic className="h-3.5 w-3.5 text-[#FFFFFF]" />
               VoiceDB AI
             </span>
-            <h1 className="text-4xl font-semibold tracking-tight text-[#F5F7FA] sm:text-5xl">
+            <h1 className="text-4xl font-semibold tracking-tight text-[#FFFFFF] sm:text-5xl">
               Your database. Your voice. Your intelligence.
             </h1>
-            <p className="mx-auto max-w-xl text-sm leading-relaxed text-[#929BAB] sm:text-base">
+            <p className="mx-auto max-w-xl text-sm leading-relaxed text-[#A1A1AA] sm:text-base">
               Connect PostgreSQL and explore, query, and export your data through natural voice and
               AI conversations.
             </p>
@@ -94,14 +94,14 @@ export default function HomePage() {
 
           <form
             onSubmit={handleQuickConnect}
-            className="rounded-2xl border border-[#242C3A] bg-[#121722] p-5 text-left shadow-2xl space-y-4"
+            className="rounded-2xl border border-[#262626] bg-[#111111] p-5 text-left shadow-[0_4px_20px_rgba(9,41,14,0.04)] space-y-4"
           >
             <div className="flex items-center justify-between text-xs">
-              <span className="inline-flex items-center gap-1.5 font-medium text-[#F5F7FA]">
-                <Database className="h-3.5 w-3.5 text-[#8B7CFF]" />
+              <span className="inline-flex items-center gap-1.5 font-medium text-[#FFFFFF]">
+                <Database className="h-3.5 w-3.5 text-[#FFFFFF]" />
                 Connect PostgreSQL URL
               </span>
-              <span className="inline-flex items-center gap-1 text-[#32C48D]">
+              <span className="inline-flex items-center gap-1 text-[#FFFFFF]">
                 <ShieldCheck className="h-3.5 w-3.5" />
                 Stored locally in browser
               </span>
@@ -113,12 +113,12 @@ export default function HomePage() {
                 value={connUrl}
                 onChange={(e) => setConnUrl(e.target.value)}
                 placeholder="postgresql://user:password@host:5432/dbname"
-                className="flex-1 rounded-lg border border-[#242C3A] bg-[#0D1017] px-3.5 py-2.5 font-mono text-xs text-[#F5F7FA] placeholder-[#6E788B] focus:border-[#8B7CFF] focus:outline-none"
+                className="flex-1 rounded-lg border border-[#262626] bg-[#111111] px-3.5 py-2.5 font-mono text-xs text-[#FFFFFF] placeholder-[#71717A] focus:border-[#23784F] focus:ring-2 focus:ring-[#23784F]/15 focus:outline-none"
               />
               <button
                 type="submit"
                 disabled={connecting}
-                className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#8B7CFF] px-5 py-2.5 text-xs font-medium text-white hover:bg-[#7968F5] disabled:opacity-60 transition-colors"
+                className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#1A5F3D] px-5 py-2.5 text-xs font-medium text-white hover:bg-[#23784F] active:bg-[#FFFFFF] disabled:opacity-60 transition-colors"
               >
                 {connecting ? (
                   <>
@@ -139,13 +139,13 @@ export default function HomePage() {
               </button>
             </div>
 
-            {error && <p className="text-xs text-[#F06B75]">{error}</p>}
+            {error && <p className="text-xs text-[#D03839]">{error}</p>}
 
-            <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px] text-[#929BAB]">
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px] text-[#A1A1AA]">
               <span>Connects directly to your PostgreSQL URL with zero auth setup.</span>
               <div className="flex items-center gap-4">
-                <Link href="/app/connections" className="hover:text-[#F5F7FA]">Connections</Link>
-                <Link href="/app/sql-editor" className="hover:text-[#F5F7FA]">SQL Editor</Link>
+                <Link href="/app/connections" className="hover:text-[#FFFFFF] transition-colors">Connections</Link>
+                <Link href="/app/sql-editor" className="hover:text-[#FFFFFF] transition-colors">SQL Editor</Link>
               </div>
             </div>
           </form>

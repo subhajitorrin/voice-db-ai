@@ -15,7 +15,7 @@ import { ErrorState } from '@/components/ui/States';
 const MonacoEditor = dynamic(() => import('@monaco-editor/react'), {
   ssr: false,
   loading: () => (
-    <div className="flex h-full items-center justify-center bg-[#090B10] font-mono text-xs text-[#929BAB]">
+    <div className="flex h-full items-center justify-center bg-[#111111] font-mono text-xs text-[#A1A1AA]">
       Loading SQL editor...
     </div>
   ),
@@ -111,7 +111,7 @@ export default function SqlEditorPage() {
 
   return (
     <div className="flex h-[calc(100vh-3.5rem)] flex-col lg:flex-row overflow-hidden">
-      <aside className="hidden md:flex w-60 shrink-0 flex-col border-r border-[#242C3A] bg-[#0D1017]">
+      <aside className="hidden md:flex w-60 shrink-0 flex-col border-r border-[#262626] bg-[#0A0A0A]">
         <SchemaTree
           compact
           onSelectTable={(tbl) => {
@@ -124,14 +124,14 @@ export default function SqlEditorPage() {
         />
       </aside>
 
-      <div className="flex min-w-0 flex-1 flex-col bg-[#090B10]">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#242C3A] bg-[#0D1017] px-4 py-2.5">
+      <div className="flex min-w-0 flex-1 flex-col bg-[#0A0A0A]">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#262626] bg-[#0A0A0A] px-4 py-2.5">
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               disabled={running}
               onClick={() => runQuery(false)}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-[#8B7CFF] px-3.5 py-1.5 text-xs font-medium text-white hover:bg-[#7968F5] disabled:opacity-60"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#1A5F3D] px-3.5 py-1.5 text-xs font-medium text-white hover:bg-[#23784F] active:bg-[#FFFFFF] disabled:opacity-60 transition-colors"
             >
               {running ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -144,72 +144,74 @@ export default function SqlEditorPage() {
             <button
               type="button"
               onClick={handleFormatSql}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[#242C3A] bg-[#121722] px-3 py-1.5 text-xs font-medium text-[#F5F7FA] hover:border-[#344054]"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#262626] bg-[#111111] px-3 py-1.5 text-xs font-medium text-[#FFFFFF] hover:bg-[#171717] transition-colors"
             >
-              <Wand2 className="h-3.5 w-3.5 text-[#929BAB]" />
+              <Wand2 className="h-3.5 w-3.5 text-[#A1A1AA]" />
               Format
             </button>
 
             <button
               type="button"
               onClick={() => setExplanation(explainSqlQuery(sql))}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[#242C3A] bg-[#121722] px-3 py-1.5 text-xs font-medium text-[#F5F7FA] hover:border-[#8B7CFF]/40"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#262626] bg-[#111111] px-3 py-1.5 text-xs font-medium text-[#FFFFFF] hover:bg-[#171717] transition-colors"
             >
-              <Sparkles className="h-3.5 w-3.5 text-[#8B7CFF]" />
+              <Sparkles className="h-3.5 w-3.5 text-[#FFFFFF]" />
               Explain
             </button>
           </div>
 
           {result && !error && (
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-[#32C48D]/25 bg-[#32C48D]/10 px-2.5 py-0.5 text-[11px] font-medium text-[#32C48D]">
-              <CheckCircle2 className="h-3 w-3" />
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-[#67B98B]/45 bg-[#171717] px-2.5 py-0.5 text-[11px] font-medium text-[#FFFFFF]">
+              <CheckCircle2 className="h-3 w-3 text-[#FFFFFF]" />
               {result.rowCount} rows · {result.executionTimeMs} ms
             </span>
           )}
         </div>
 
         {explanation && (
-          <div className="flex items-start justify-between gap-3 border-b border-[#8B7CFF]/25 bg-[#8B7CFF]/8 px-4 py-2.5 text-xs text-[#E2E6EF]">
+          <div className="flex items-start justify-between gap-3 border-b border-[#262626] bg-[#171717]/70 px-4 py-2.5 text-xs text-[#09290E]">
             <div className="flex items-start gap-2">
-              <Sparkles className="h-4 w-4 shrink-0 text-[#8B7CFF] mt-0.5" />
+              <Sparkles className="h-4 w-4 shrink-0 text-[#FFFFFF] mt-0.5" />
               <span>{explanation}</span>
             </div>
             <button
               type="button"
               onClick={() => setExplanation(null)}
-              className="text-[#929BAB] hover:text-white"
+              className="text-[#A1A1AA] hover:text-[#FFFFFF]"
             >
               Dismiss
             </button>
           </div>
         )}
 
-        <div className="h-[46%] min-h-[220px] border-b border-[#242C3A]">
+        <div className="h-[46%] min-h-[220px] border-b border-[#262626] bg-[#111111]">
           <MonacoEditor
             height="100%"
             defaultLanguage="sql"
             value={sql}
             onChange={(val) => setSql(val ?? '')}
             beforeMount={(monaco) => {
-              monaco.editor.defineTheme('voicedb-dark', {
+              monaco.editor.defineTheme('voicedb-emerald', {
                 base: 'vs-dark',
                 inherit: true,
                 rules: [
-                  { token: 'keyword', foreground: '8B7CFF', fontStyle: 'bold' },
+                  { token: 'keyword', foreground: '67B98B', fontStyle: 'bold' },
                   { token: 'string', foreground: '32C48D' },
-                  { token: 'number', foreground: 'F5B84B' },
-                  { token: 'comment', foreground: '647084' },
+                  { token: 'number', foreground: 'F4AE29' },
+                  { token: 'comment', foreground: '71717A' },
                 ],
                 colors: {
-                  'editor.background': '#090B10',
-                  'editor.foreground': '#F5F7FA',
-                  'editorLineNumber.foreground': '#4E596B',
-                  'editor.lineHighlightBackground': '#121722',
-                  'editorCursor.foreground': '#8B7CFF',
+                  'editor.background': '#000000',
+                  'editor.foreground': '#FFFFFF',
+                  'editorLineNumber.foreground': '#71717A',
+                  'editorLineNumber.activeForeground': '#67B98B',
+                  'editor.lineHighlightBackground': '#111111',
+                  'editorCursor.foreground': '#67B98B',
+                  'editor.selectionBackground': '#1A5F3D55',
                 },
               });
             }}
-            theme="voicedb-dark"
+            theme="voicedb-emerald"
             options={{
               minimap: { enabled: false },
               fontSize: 13,
@@ -222,13 +224,13 @@ export default function SqlEditorPage() {
           />
         </div>
 
-        <div className="flex-1 overflow-y-auto bg-[#0D1017] p-4">
+        <div className="flex-1 overflow-y-auto bg-[#0A0A0A] p-4">
           {error ? (
             <ErrorState title="PostgreSQL Error" message={error} onRetry={() => runQuery(false)} />
           ) : result ? (
             <QueryResultsTable result={result} pageSize={8} exportName="voicedb_sql_export" />
           ) : (
-            <p className="text-xs text-[#929BAB]">
+            <p className="text-xs text-[#A1A1AA]">
               {activeDatabase
                 ? `Click Run query to execute SQL against ${activeDatabase.name}.`
                 : 'Connect a PostgreSQL database in Connections to run SQL queries.'}

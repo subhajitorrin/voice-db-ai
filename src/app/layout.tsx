@@ -12,7 +12,7 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" className="dark h-full antialiased">
-      <body className="min-h-full bg-[#090B10] text-[#F5F7FA] selection:bg-[#8B7CFF]/30 selection:text-[#F5F7FA]">
+      <body className="min-h-full bg-[#000000] text-[#FFFFFF] selection:bg-[#1A5F3D]/40 selection:text-[#FFFFFF]">
         <AppProvider>
           {children}
           <ToastContainer />

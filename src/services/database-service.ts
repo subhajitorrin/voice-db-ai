@@ -61,18 +61,71 @@ export async function executeDatabaseSql(params: {
   }
 }
 
-export async function fetchTableSampleRows(
-  table: TableSchema,
-  database: DatabaseConnection | null
-): Promise<{ result?: QueryResultSet; error?: string }> {
-  const safeSchema = table.schema.replace(/"/g, '""');
-  const safeTable = table.name.replace(/"/g, '""');
-  const res = await executeDatabaseSql({
-    sql: `SELECT * FROM "${safeSchema}"."${safeTable}" LIMIT 25;`,
-    database,
-    readOnly: true,
-  });
-  return { result: res.result, error: res.error };
+export async function fetchTablePage(params: {
+  table: TableSchema;
+  database: DatabaseConnection | null;
+  page: number;
+  pageSize: number;
+}): Promise<{
+  result?: QueryResultSet;
+  page: number;
+  pageSize: number;
+  hasNextPage: boolean;
+  error?: string;
+}> {
+  const { table, database, page, pageSize } = params;
+  if (!database || (!database.connectionUrl && !database.useEnvDefault)) {
+    return {
+      page,
+      pageSize,
+      hasNextPage: false,
+      error: 'No PostgreSQL database connected. Add your connection URL in Connections.',
+    };
+  }
+
+  try {
+    const res = await fetch('/api/db/table-data', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        connectionUrl: database.connectionUrl,
+        useEnvDefault: database.useEnvDefault,
+        sslMode: database.sslMode,
+        schema: table.schema,
+        table: table.name,
+        page,
+        pageSize,
+      }),
+    });
+    const data = (await res.json()) as {
+      result?: QueryResultSet;
+      page?: number;
+      pageSize?: number;
+      hasNextPage?: boolean;
+      error?: string;
+    };
+    if (!res.ok || data.error) {
+      return {
+        page,
+        pageSize,
+        hasNextPage: false,
+        error: data.error ?? 'Failed to load table data.',
+      };
+    }
+    return {
+      result: data.result,
+      page: data.page ?? page,
+      pageSize: data.pageSize ?? pageSize,
+      hasNextPage: Boolean(data.hasNextPage),
+    };
+  } catch (err) {
+    return {
+      page,
+      pageSize,
+      hasNextPage: false,
+      error: err instanceof Error ? err.message : 'Network error loading table data.',
+    };
+  }
 }
 
 export async function testRealPostgresConnection(

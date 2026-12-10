@@ -315,11 +315,11 @@ export const QUERY_ACTIVITY_SERIES = [
 ];
 
 export const TABLE_DISTRIBUTION_SERIES = [
-  { name: 'order_items', rows: 54120, color: '#8B7CFF' },
-  { name: 'transactions', rows: 48620, color: '#6366F1' },
-  { name: 'orders', rows: 42310, color: '#32C48D' },
-  { name: 'payments', rows: 41890, color: '#38BDF8' },
-  { name: 'customers', rows: 14820, color: '#F5B84B' },
+  { name: 'order_items', rows: 54120, color: '#1A5F3D' },
+  { name: 'transactions', rows: 48620, color: '#23784F' },
+  { name: 'orders', rows: 42310, color: '#67B98B' },
+  { name: 'payments', rows: 41890, color: '#164029' },
+  { name: 'customers', rows: 14820, color: '#BAC4BF' },
 ];
 
 export const REVENUE_BY_MONTH = [
@@ -354,11 +354,11 @@ export const TOP_PRODUCTS_SERIES = [
 ];
 
 export const PAYMENT_STATUS_DISTRIBUTION = [
-  { status: 'Captured', count: 36840, amount: 4120000, color: '#32C48D' },
-  { status: 'Authorized', count: 2410, amount: 285000, color: '#8B7CFF' },
-  { status: 'Pending', count: 1420, amount: 162000, color: '#F5B84B' },
-  { status: 'Refunded', count: 840, amount: 89000, color: '#38BDF8' },
-  { status: 'Failed', count: 380, amount: 29000, color: '#F06B75' },
+  { status: 'Captured', count: 36840, amount: 4120000, color: '#23784F' },
+  { status: 'Authorized', count: 2410, amount: 285000, color: '#1A5F3D' },
+  { status: 'Pending', count: 1420, amount: 162000, color: '#67B98B' },
+  { status: 'Refunded', count: 840, amount: 89000, color: '#BAC4BF' },
+  { status: 'Failed', count: 380, amount: 29000, color: '#D03839' },
 ];
 
 export const INITIAL_QUERY_HISTORY: QueryHistoryItem[] = [

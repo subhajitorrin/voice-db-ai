@@ -10,7 +10,7 @@ export function AudioWaveform({
   active = false,
   paused = false,
   level = 0.65,
-  color = '#8B7CFF',
+  color = '#1A5F3D',
   bars = 12,
   className,
 }: {
@@ -44,7 +44,7 @@ export function AudioWaveform({
                   }
                 : {
                     height: 5,
-                    opacity: 0.3,
+                    opacity: 0.35,
                   }
             }
             transition={

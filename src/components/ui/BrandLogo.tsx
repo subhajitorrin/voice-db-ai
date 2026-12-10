@@ -19,7 +19,7 @@ export function BrandLogo({
     <div className={cn('inline-flex items-center gap-2.5 select-none', className)}>
       <div
         className={cn(
-          'relative flex items-center justify-center rounded-lg border border-[#8B7CFF]/40 bg-[#171D29] text-[#8B7CFF]',
+          'relative flex items-center justify-center rounded-lg border border-[#23784F]/50 bg-[#1A5F3D]/20 text-[#FFFFFF]',
           iconSize
         )}
       >
@@ -39,8 +39,8 @@ export function BrandLogo({
         </svg>
       </div>
       {showText && (
-        <span className={cn('font-semibold tracking-tight text-[#F5F7FA]', textSize)}>
-          VoiceDB <span className="text-[#8B7CFF]">AI</span>
+        <span className={cn('font-semibold tracking-tight text-[#FFFFFF]', textSize)}>
+          VoiceDB <span className="text-[#FFFFFF]">AI</span>
         </span>
       )}
     </div>

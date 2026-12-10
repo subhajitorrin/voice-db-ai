@@ -75,7 +75,6 @@ export function QueryResultsTable({
   const [page, setPage] = useState(1);
   const { pushToast } = useApp();
 
-  // Detect primary numeric metric column to render subtle visual comparison bars
   const primaryMetric = useMemo(() => {
     const moneyCol = result.columns.find(
       (c) => MONEY_COLUMN_HINT.test(c.name) && !/(^id$|_id$)/i.test(c.name)
@@ -145,11 +144,16 @@ export function QueryResultsTable({
   };
 
   return (
-    <div className={cn('overflow-hidden rounded-xl border border-[#242C3A] bg-[#0D1017]', className)}>
+    <div
+      className={cn(
+        'overflow-hidden rounded-xl border border-[#262626] bg-[#111111] shadow-card',
+        className
+      )}
+    >
       {showExports && (
-        <div className="flex items-center justify-between gap-2 border-b border-[#242C3A] bg-[#121722] px-4 py-2.5">
-          <span className="text-xs text-[#929BAB]">
-            Showing <span className="font-medium text-[#F5F7FA]">{result.rowCount}</span> results
+        <div className="flex items-center justify-between gap-2 border-b border-[#262626] bg-[#0A0A0A] px-4 py-2.5">
+          <span className="text-xs text-[#A1A1AA]">
+            Showing <span className="font-medium text-[#FFFFFF]">{result.rowCount}</span> results
           </span>
           <div className="flex items-center gap-1.5">
             {(['CSV', 'JSON'] as const).map((fmt) => (
@@ -157,7 +161,7 @@ export function QueryResultsTable({
                 key={fmt}
                 type="button"
                 onClick={() => handleExport(fmt)}
-                className="inline-flex items-center gap-1 rounded-md border border-[#242C3A] bg-[#171D29] px-2.5 py-1 text-[11px] font-medium text-[#D1D7E2] hover:border-[#8B7CFF]/40 hover:text-[#F5F7FA] transition-colors"
+                className="inline-flex items-center gap-1 rounded-md border border-[#262626] bg-[#111111] px-2.5 py-1 text-[11px] font-medium text-[#FFFFFF] hover:bg-[#171717] transition-colors"
               >
                 <Download className="h-3 w-3" />
                 {fmt}
@@ -170,40 +174,40 @@ export function QueryResultsTable({
       <div className="overflow-x-auto">
         <table className="w-full border-collapse text-left text-xs">
           <thead>
-            <tr className="border-b border-[#242C3A] bg-[#121722]/70">
+            <tr className="border-b border-[#262626] bg-[#171717]">
               {result.rows.length > 1 && (
-                <th className="w-10 px-3 py-2.5 text-[11px] font-medium text-[#6E788B]">#</th>
+                <th className="w-10 px-3 py-2.5 text-[11px] font-medium text-[#A1A1AA]">#</th>
               )}
               {result.columns.map((col) => (
                 <th
                   key={col.name}
                   className={cn(
-                    'whitespace-nowrap font-medium text-[#929BAB]',
+                    'whitespace-nowrap font-medium text-[#A1A1AA]',
                     compact ? 'px-3.5 py-2.5' : 'px-4 py-3'
                   )}
                 >
                   <button
                     type="button"
                     onClick={() => toggleSort(col.name)}
-                    className="group inline-flex items-center gap-1 hover:text-[#F5F7FA] transition-colors"
+                    className="group inline-flex items-center gap-1 hover:text-[#FFFFFF] transition-colors"
                   >
                     <span>{formatColumnLabel(col.name)}</span>
                     {sortCol === col.name &&
                       (sortDir === 'asc' ? (
-                        <ArrowUp className="h-3 w-3 text-[#8B7CFF]" />
+                        <ArrowUp className="h-3 w-3 text-[#FFFFFF]" />
                       ) : (
-                        <ArrowDown className="h-3 w-3 text-[#8B7CFF]" />
+                        <ArrowDown className="h-3 w-3 text-[#FFFFFF]" />
                       ))}
                   </button>
                 </th>
               ))}
             </tr>
           </thead>
-          <tbody className="divide-y divide-[#242C3A]/60">
+          <tbody className="divide-y divide-[#262626]">
             {pagedRows.map((row, idx) => (
-              <tr key={idx} className="transition-colors hover:bg-[#171D29]/45">
+              <tr key={idx} className="transition-colors hover:bg-[#171717]/40">
                 {result.rows.length > 1 && (
-                  <td className="px-3 py-2.5 font-mono text-[11px] text-[#6E788B]">
+                  <td className="px-3 py-2.5 font-mono text-[11px] text-[#71717A]">
                     {startOffset + idx + 1}
                   </td>
                 )}
@@ -225,10 +229,10 @@ export function QueryResultsTable({
                       statusVal === 'captured' ||
                       statusVal === 'active' ||
                       statusVal === 'completed'
-                        ? 'bg-[#32C48D]/12 text-[#32C48D] border-[#32C48D]/25'
+                        ? 'bg-[#171717] text-[#FFFFFF] border-[#67B98B]/45'
                         : statusVal === 'cancelled' || statusVal === 'failed'
-                        ? 'bg-[#F06B75]/12 text-[#F06B75] border-[#F06B75]/25'
-                        : 'bg-[#F5B84B]/12 text-[#F5B84B] border-[#F5B84B]/25';
+                        ? 'bg-[#E0ACA7]/25 text-[#D03839] border-[#D03839]/35'
+                        : 'bg-[#E6E8B2]/55 text-[#F4AE29] border-[#F4AE29]/50';
                     display = (
                       <span
                         className={cn(
@@ -242,12 +246,12 @@ export function QueryResultsTable({
                   } else if (isMetric) {
                     display = (
                       <div className="min-w-[110px] space-y-1">
-                        <span className="font-semibold tabular-nums text-[#F5F7FA]">
+                        <span className="font-semibold tabular-nums text-[#FFFFFF]">
                           {formatted}
                         </span>
-                        <div className="h-1 w-full overflow-hidden rounded-full bg-[#171D29]">
+                        <div className="h-1 w-full overflow-hidden rounded-full bg-[#171717]">
                           <div
-                            className="h-full rounded-full bg-[#8B7CFF]"
+                            className="h-full rounded-full bg-[#1A5F3D]"
                             style={{ width: `${barPct}%` }}
                           />
                         </div>
@@ -255,7 +259,7 @@ export function QueryResultsTable({
                     );
                   } else if (typeof raw === 'number') {
                     display = (
-                      <span className="tabular-nums text-[#E2E6EF]">{formatted}</span>
+                      <span className="tabular-nums text-[#E4E4E7]">{formatted}</span>
                     );
                   }
 
@@ -263,7 +267,7 @@ export function QueryResultsTable({
                     <td
                       key={col.name}
                       className={cn(
-                        'whitespace-nowrap text-[#E2E6EF]',
+                        'whitespace-nowrap text-[#E4E4E7]',
                         compact ? 'px-3.5 py-2.5' : 'px-4 py-3'
                       )}
                     >
@@ -278,7 +282,7 @@ export function QueryResultsTable({
       </div>
 
       {totalPages > 1 && (
-        <div className="flex items-center justify-between border-t border-[#242C3A] bg-[#121722]/60 px-3.5 py-2 text-xs text-[#929BAB]">
+        <div className="flex items-center justify-between border-t border-[#262626] bg-[#0A0A0A] px-3.5 py-2 text-xs text-[#A1A1AA]">
           <span>
             Page {safePage} of {totalPages}
           </span>
@@ -287,7 +291,7 @@ export function QueryResultsTable({
               type="button"
               disabled={safePage <= 1}
               onClick={() => setPage((p) => Math.max(1, p - 1))}
-              className="rounded border border-[#242C3A] bg-[#171D29] p-1 text-[#F5F7FA] disabled:opacity-40"
+              className="rounded border border-[#262626] bg-[#111111] p-1 text-[#FFFFFF] hover:bg-[#171717] disabled:opacity-40"
               aria-label="Previous page"
             >
               <ChevronLeft className="h-3.5 w-3.5" />
@@ -296,7 +300,7 @@ export function QueryResultsTable({
               type="button"
               disabled={safePage >= totalPages}
               onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-              className="rounded border border-[#242C3A] bg-[#171D29] p-1 text-[#F5F7FA] disabled:opacity-40"
+              className="rounded border border-[#262626] bg-[#111111] p-1 text-[#FFFFFF] hover:bg-[#171717] disabled:opacity-40"
               aria-label="Next page"
             >
               <ChevronRight className="h-3.5 w-3.5" />

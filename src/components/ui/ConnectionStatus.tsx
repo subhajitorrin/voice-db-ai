@@ -21,33 +21,33 @@ export function ConnectionStatus({
   > = {
     connected: {
       label: 'Connected',
-      dot: 'bg-[#32C48D]',
-      text: 'text-[#32C48D]',
-      bg: 'bg-[#32C48D]/10 border-[#32C48D]/25',
+      dot: 'bg-[#23784F]',
+      text: 'text-[#FFFFFF]',
+      bg: 'bg-[#1A5F3D]/20 border-[#23784F]/45',
     },
     mock: {
       label: 'Sample Mode',
-      dot: 'bg-[#32C48D]',
-      text: 'text-[#32C48D]',
-      bg: 'bg-[#32C48D]/10 border-[#32C48D]/25',
+      dot: 'bg-[#23784F]',
+      text: 'text-[#FFFFFF]',
+      bg: 'bg-[#1A5F3D]/20 border-[#23784F]/45',
     },
     connecting: {
       label: 'Connecting',
-      dot: 'bg-[#F5B84B] animate-pulse',
-      text: 'text-[#F5B84B]',
-      bg: 'bg-[#F5B84B]/10 border-[#F5B84B]/25',
+      dot: 'bg-[#F4AE29] animate-pulse',
+      text: 'text-[#F4AE29]',
+      bg: 'bg-[#F4AE29]/15 border-[#F4AE29]/40',
     },
     error: {
       label: 'Error',
-      dot: 'bg-[#F06B75]',
-      text: 'text-[#F06B75]',
-      bg: 'bg-[#F06B75]/10 border-[#F06B75]/25',
+      dot: 'bg-[#D03839]',
+      text: 'text-[#E0ACA7]',
+      bg: 'bg-[#D03839]/20 border-[#D03839]/40',
     },
     disconnected: {
       label: 'Disconnected',
-      dot: 'bg-[#929BAB]',
-      text: 'text-[#929BAB]',
-      bg: 'bg-[#171D29] border-[#242C3A]',
+      dot: 'bg-[#71717A]',
+      text: 'text-[#A1A1AA]',
+      bg: 'bg-[#171717] border-[#262626]',
     },
   };
 
@@ -65,7 +65,7 @@ export function ConnectionStatus({
       <span className={cn('h-1.5 w-1.5 rounded-full', current.dot)} />
       <span>{current.label}</span>
       {!compact && typeof latencyMs === 'number' && latencyMs > 0 && (
-        <span className="text-[#929BAB] font-mono">· {latencyMs}ms</span>
+        <span className="text-[#7E8881] font-mono">· {latencyMs}ms</span>
       )}
     </span>
   );

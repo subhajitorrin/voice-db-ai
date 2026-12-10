@@ -33,23 +33,23 @@ export function DatabaseSelector({
         type="button"
         onClick={() => setOpen((o) => !o)}
         className={cn(
-          'flex w-full items-center justify-between gap-2 rounded-lg border border-[#242C3A] bg-[#121722] px-2.5 py-2 text-left text-xs transition-colors hover:border-[#344054] hover:bg-[#171D29]',
+          'flex w-full items-center justify-between gap-2 rounded-lg border border-[#262626] bg-[#111111] px-2.5 py-2 text-left text-xs shadow-card transition-colors hover:border-[#333333] hover:bg-[#171717]',
           compact && 'py-1.5 px-2.5'
         )}
       >
         <div className="flex min-w-0 items-center gap-2">
-          <Database className="h-3.5 w-3.5 shrink-0 text-[#8B7CFF]" />
+          <Database className="h-3.5 w-3.5 shrink-0 text-[#FFFFFF]" />
           <div className="min-w-0">
             <div className="flex items-center gap-1.5">
-              <span className="truncate font-medium text-[#F5F7FA]">
+              <span className="truncate font-medium text-[#FFFFFF]">
                 {activeDatabase ? activeDatabase.name : 'No DB connected'}
               </span>
               {activeDatabase?.readOnly && (
-                <Lock className="h-3 w-3 text-[#929BAB] shrink-0" aria-label="Read-only" />
+                <Lock className="h-3 w-3 text-[#A1A1AA] shrink-0" aria-label="Read-only" />
               )}
             </div>
             {!compact && activeDatabase && (
-              <p className="truncate text-[11px] font-mono text-[#929BAB]">
+              <p className="truncate text-[11px] font-mono text-[#A1A1AA]">
                 {activeDatabase.database}
               </p>
             )}
@@ -57,14 +57,14 @@ export function DatabaseSelector({
         </div>
         <ChevronDown
           className={cn(
-            'h-3.5 w-3.5 shrink-0 text-[#929BAB] transition-transform',
+            'h-3.5 w-3.5 shrink-0 text-[#A1A1AA] transition-transform',
             open && 'rotate-180'
           )}
         />
       </button>
 
       {open && (
-        <div className="absolute left-0 right-0 z-40 mt-1.5 min-w-[210px] rounded-lg border border-[#242C3A] bg-[#121722] p-1.5 shadow-2xl">
+        <div className="absolute left-0 right-0 z-40 mt-1.5 min-w-[210px] rounded-lg border border-[#262626] bg-[#111111] p-1.5 shadow-soft">
           <div className="space-y-0.5">
             {databases.map((db) => {
               const selected = db.id === activeDatabase?.id;
@@ -83,26 +83,26 @@ export function DatabaseSelector({
                   className={cn(
                     'flex w-full items-center justify-between rounded-md px-2 py-1.5 text-left text-xs transition-colors',
                     selected
-                      ? 'bg-[#171D29] text-[#F5F7FA]'
-                      : 'text-[#929BAB] hover:bg-[#171D29]/70 hover:text-[#F5F7FA]'
+                      ? 'bg-[#171717] text-[#FFFFFF]'
+                      : 'text-[#A1A1AA] hover:bg-[#171717] hover:text-[#FFFFFF]'
                   )}
                 >
                   <div className="min-w-0">
                     <div className="flex items-center gap-1.5">
-                      <span className="h-1.5 w-1.5 rounded-full bg-[#32C48D]" />
-                      <span className="truncate font-medium text-[#F5F7FA]">{db.name}</span>
+                      <span className="h-1.5 w-1.5 rounded-full bg-[#23784F]" />
+                      <span className="truncate font-medium text-[#FFFFFF]">{db.name}</span>
                     </div>
                   </div>
-                  {selected && <Check className="h-3.5 w-3.5 shrink-0 text-[#8B7CFF]" />}
+                  {selected && <Check className="h-3.5 w-3.5 shrink-0 text-[#FFFFFF]" />}
                 </button>
               );
             })}
           </div>
-          <div className="mt-1.5 border-t border-[#242C3A] pt-1.5">
+          <div className="mt-1.5 border-t border-[#DDDDDF] pt-1.5">
             <Link
               href="/app/connections"
               onClick={() => setOpen(false)}
-              className="flex items-center gap-2 rounded-md px-2 py-1.5 text-xs text-[#8B7CFF] hover:bg-[#8B7CFF]/10 transition-colors"
+              className="flex items-center gap-2 rounded-md px-2 py-1.5 text-xs font-medium text-[#FFFFFF] hover:bg-[#171717] transition-colors"
             >
               <Plus className="h-3.5 w-3.5" />
               Manage connections

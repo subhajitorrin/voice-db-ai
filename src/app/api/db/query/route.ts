@@ -1,32 +1,11 @@
 import { NextResponse } from 'next/server';
-import { buildPgClient } from '@/lib/pg-server';
+import { getPgPool, normalizePgRows, pgDataTypeName } from '@/lib/pg-server';
 import { writeServerLog } from '@/lib/server-logger';
 import type { SSLMode } from '@/types';
 
 const WRITE_KEYWORDS = /^\s*(INSERT|UPDATE|DELETE|DROP|ALTER|TRUNCATE|CREATE|GRANT|REVOKE)\b/i;
 
-function pgDataTypeName(dataTypeID: number): string {
-  const oidMap: Record<number, string> = {
-    16: 'boolean',
-    20: 'bigint',
-    21: 'smallint',
-    23: 'integer',
-    25: 'text',
-    700: 'real',
-    701: 'double precision',
-    1043: 'varchar',
-    1082: 'date',
-    1114: 'timestamp',
-    1184: 'timestamptz',
-    1700: 'numeric',
-    2950: 'uuid',
-    3802: 'jsonb',
-  };
-  return oidMap[dataTypeID] ?? 'text';
-}
-
 export async function POST(req: Request) {
-  let client;
   try {
     const body = (await req.json()) as {
       connectionUrl?: string;
@@ -55,13 +34,11 @@ export async function POST(req: Request) {
       );
     }
 
-    client = buildPgClient(connectionUrl, body.sslMode);
-    await client.connect();
-
+    const pool = getPgPool(connectionUrl, body.sslMode);
     const start = Date.now();
-    const pgRes = await client.query(sql);
+    const pgRes = await pool.query(sql);
     const executionTimeMs = Math.max(1, Date.now() - start);
-    await writeServerLog('SQL_DIRECT_EXECUTED', {
+    void writeServerLog('SQL_DIRECT_EXECUTED', {
       sql,
       executionTimeMs,
       rowCount: pgRes.rows?.length ?? pgRes.rowCount ?? 0,
@@ -73,28 +50,7 @@ export async function POST(req: Request) {
         type: pgDataTypeName(f.dataTypeID),
       })) ?? [];
 
-    const rows = (pgRes.rows ?? []).slice(0, 200).map((r) => {
-      const normalized: Record<string, string | number | boolean | null> = {};
-      for (const [k, v] of Object.entries(r)) {
-        if (v === null || v === undefined) {
-          normalized[k] = null;
-        } else if (v instanceof Date) {
-          normalized[k] = v.toISOString().slice(0, 19).replace('T', ' ');
-        } else if (typeof v === 'object') {
-          normalized[k] = JSON.stringify(v);
-        } else if (typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean') {
-          // Convert numeric strings from PG `numeric` / `bigint` when appropriate? Keep strings if big, or parse safe numeric
-          if (typeof v === 'string' && /^-?\d+(\.\d+)?$/.test(v) && v.length <= 12) {
-            normalized[k] = Number(v);
-          } else {
-            normalized[k] = v;
-          }
-        } else {
-          normalized[k] = String(v);
-        }
-      }
-      return normalized;
-    });
+    const rows = normalizePgRows((pgRes.rows ?? []).slice(0, 200));
 
     return NextResponse.json({
       result: {
@@ -125,9 +81,5 @@ export async function POST(req: Request) {
   } catch (err) {
     const message = err instanceof Error ? err.message : 'PostgreSQL query failed.';
     return NextResponse.json({ error: message }, { status: 400 });
-  } finally {
-    if (client) {
-      await client.end().catch(() => {});
-    }
   }
 }

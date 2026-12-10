@@ -90,7 +90,6 @@ export function ChatMessage({
     [message.results]
   );
 
-  // Clean multi-row summary highlights (always skip ID columns!)
   const highlights = useMemo(() => {
     if (writeSummary || !message.results || message.results.rows.length <= 1) return null;
     const { columns, rows } = message.results;
@@ -136,15 +135,15 @@ export function ChatMessage({
     return (
       <div className="flex justify-end">
         <div className="flex max-w-xl items-start gap-2.5">
-          <div className="rounded-2xl rounded-tr-sm border border-[#8B7CFF]/30 bg-[#8B7CFF]/12 px-4 py-2.5 text-sm text-[#F5F7FA]">
+          <div className="rounded-2xl rounded-tr-sm border border-[#67B98B]/40 bg-[#171717] px-4 py-2.5 text-sm text-[#09290E] shadow-card">
             <p className="leading-relaxed">{message.content}</p>
             {message.inputMode === 'voice' && (
-              <div className="mt-1 flex items-center justify-end gap-1 text-[10px] text-[#C7C0FF]">
+              <div className="mt-1 flex items-center justify-end gap-1 text-[10px] text-[#FFFFFF]">
                 <Mic className="h-2.5 w-2.5" /> Voice
               </div>
             )}
           </div>
-          <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-[#242C3A] bg-[#171D29] text-[#F5F7FA]">
+          <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-[#262626] bg-[#111111] text-[#FFFFFF]">
             <User className="h-3.5 w-3.5" />
           </div>
         </div>
@@ -165,37 +164,37 @@ export function ChatMessage({
   return (
     <div className="flex items-start gap-3">
       {!isVoiceResultCard && (
-        <div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-[#8B7CFF]/40 bg-[#8B7CFF]/15 text-[#8B7CFF]">
+        <div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-[#67B98B]/45 bg-[#171717] text-[#FFFFFF]">
           <Sparkles className="h-3.5 w-3.5" />
         </div>
       )}
 
       <div
-        className={`min-w-0 flex-1 space-y-4 rounded-2xl border border-[#242C3A] bg-[#121722] p-4 sm:p-5 ${
+        className={`min-w-0 flex-1 space-y-4 rounded-2xl border border-[#262626] bg-[#111111] p-4 shadow-card sm:p-5 ${
           isVoiceResultCard ? '' : 'rounded-tl-sm'
         }`}
       >
-        {/* 1. Write Action Success Card (replaces raw INSERT 0 5 tables!) */}
+        {/* 1. Write Action Success Card */}
         {writeSummary ? (
-          <div className="flex items-start gap-3 rounded-xl border border-[#32C48D]/25 bg-[#32C48D]/8 p-3.5">
-            <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-[#32C48D]" />
+          <div className="flex items-start gap-3 rounded-xl border border-[#67B98B]/45 bg-[#171717] p-3.5">
+            <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-[#FFFFFF]" />
             <div className="space-y-0.5">
-              <p className="text-sm font-semibold text-[#F5F7FA]">{writeSummary.label}</p>
-              <p className="text-xs text-[#C4D3CE]">
+              <p className="text-sm font-semibold text-[#09290E]">{writeSummary.label}</p>
+              <p className="text-xs text-[#E4E4E7]">
                 {message.content || writeSummary.detail}
               </p>
             </div>
           </div>
         ) : (
           <div className="space-y-1">
-            <p className="text-sm leading-relaxed text-[#F5F7FA]">{message.content}</p>
+            <p className="text-sm leading-relaxed text-[#FFFFFF]">{message.content}</p>
             {message.insightNote && (
-              <p className="text-xs text-[#929BAB]">{message.insightNote}</p>
+              <p className="text-xs text-[#A1A1AA]">{message.insightNote}</p>
             )}
           </div>
         )}
 
-        {/* 2. Single-Record Spotlight Card (No repetitive 3 KPI boxes + 1-row table!) */}
+        {/* 2. Single-Record Spotlight Card */}
         {isSingleRecord && singleRow && (
           <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
             {singleDisplayCols.map((col) => {
@@ -204,12 +203,12 @@ export function ChatMessage({
               return (
                 <div
                   key={col.name}
-                  className="rounded-xl border border-[#242C3A] bg-[#0D1017] px-3.5 py-2.5"
+                  className="rounded-xl border border-[#262626] bg-[#0A0A0A] px-3.5 py-2.5"
                 >
-                  <p className="text-[11px] text-[#929BAB]">{formatColumnLabel(col.name)}</p>
+                  <p className="text-[11px] text-[#A1A1AA]">{formatColumnLabel(col.name)}</p>
                   <p
                     className={`mt-0.5 truncate text-sm font-semibold ${
-                      isMoney ? 'text-[#32C48D]' : 'text-[#F5F7FA]'
+                      isMoney ? 'text-[#FFFFFF]' : 'text-[#FFFFFF]'
                     }`}
                   >
                     {formatCellValue(col.name, raw)}
@@ -226,10 +225,10 @@ export function ChatMessage({
             {highlights.map((h) => (
               <div
                 key={h.label}
-                className="rounded-xl border border-[#242C3A] bg-[#0D1017] px-3.5 py-2.5"
+                className="rounded-xl border border-[#262626] bg-[#0A0A0A] px-3.5 py-2.5"
               >
-                <p className="text-[11px] text-[#929BAB]">{h.label}</p>
-                <p className="mt-0.5 truncate text-sm font-semibold text-[#F5F7FA]">{h.value}</p>
+                <p className="text-[11px] text-[#A1A1AA]">{h.label}</p>
+                <p className="mt-0.5 truncate text-sm font-semibold text-[#FFFFFF]">{h.value}</p>
               </div>
             ))}
           </div>
@@ -241,15 +240,15 @@ export function ChatMessage({
 
         {/* Mutation Safety Prompt */}
         {message.sqlStatus === 'pending_confirmation' && onConfirmMutation && (
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#F5B84B]/30 bg-[#F5B84B]/8 p-3.5">
-            <div className="flex items-center gap-2 text-xs text-[#F5B84B]">
-              <ShieldCheck className="h-4 w-4 shrink-0" />
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#F4AE29]/55 bg-[#E6E8B2]/45 p-3.5">
+            <div className="flex items-center gap-2 text-xs text-[#F4AE29]">
+              <ShieldCheck className="h-4 w-4 shrink-0 text-[#F4AE29]" />
               <span>Please confirm before applying this deletion.</span>
             </div>
             <button
               type="button"
               onClick={() => onConfirmMutation(message)}
-              className="rounded-lg bg-[#F5B84B] px-3.5 py-1.5 text-xs font-semibold text-[#090B10] hover:bg-[#e5a83b]"
+              className="rounded-lg bg-[#D03839] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#B82D2E]"
             >
               Review &amp; Approve
             </button>
@@ -264,7 +263,7 @@ export function ChatMessage({
                 <button
                   type="button"
                   onClick={() => onExportMessage(message)}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#242C3A] bg-[#171D29] px-2.5 py-1 text-[11px] font-medium text-[#D1D7E2] hover:border-[#8B7CFF]/40 hover:text-[#F5F7FA] transition-colors"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#262626] bg-[#111111] px-2.5 py-1 text-[11px] font-medium text-[#FFFFFF] hover:bg-[#171717] transition-colors"
                 >
                   <Download className="h-3 w-3" />
                   Download CSV
@@ -276,7 +275,7 @@ export function ChatMessage({
               <button
                 type="button"
                 onClick={() => setShowSql((s) => !s)}
-                className="inline-flex items-center gap-1.5 text-[11px] text-[#929BAB] hover:text-[#F5F7FA] transition-colors"
+                className="inline-flex items-center gap-1.5 text-[11px] text-[#A1A1AA] hover:text-[#FFFFFF] transition-colors"
               >
                 <Code2 className="h-3 w-3" />
                 {showSql ? 'Hide SQL' : 'View SQL'}

@@ -1,15 +1,20 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Code2, KeyRound, Link2, RefreshCw, Table2 } from 'lucide-react';
-import { fetchTableSampleRows } from '@/services/database-service';
+import { ChevronLeft, ChevronRight, Code2, RefreshCw, Table2 } from 'lucide-react';
+import { fetchTablePage } from '@/services/database-service';
 import { useApp } from '@/context/app-context';
 import type { QueryResultSet } from '@/types';
 import { SchemaTree } from '@/components/schema/SchemaTree';
 import { QueryResultsTable } from '@/components/ui/QueryResultsTable';
 import { EmptyState, ErrorState, LoadingSkeleton } from '@/components/ui/States';
-import { cn, formatNumber } from '@/lib/utils';
+import { formatNumber } from '@/lib/utils';
+
+interface CachedTablePage {
+  result: QueryResultSet;
+  hasNextPage: boolean;
+}
 
 export default function SchemaPage() {
   const router = useRouter();
@@ -22,33 +27,83 @@ export default function SchemaPage() {
   } = useApp();
 
   const [selectedTableName, setSelectedTableName] = useState<string>('');
-  const [tab, setTab] = useState<'columns' | 'records'>('columns');
-  const [sampleResult, setSampleResult] = useState<QueryResultSet | null>(null);
-  const [sampleLoading, setSampleLoading] = useState(false);
-  const [sampleError, setSampleError] = useState<string | null>(null);
+  const [page, setPage] = useState<number>(1);
+  const [pageSize, setPageSize] = useState<number>(15);
+  const [reloadTick, setReloadTick] = useState<number>(0);
+
+  const [pageData, setPageData] = useState<QueryResultSet | null>(null);
+  const [hasNextPage, setHasNextPage] = useState<boolean>(false);
+  const [loading, setLoading] = useState<boolean>(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const pageCacheRef = useRef<Map<string, CachedTablePage>>(new Map());
 
   const table =
     activeSchemaTables.find((t) => t.name === selectedTableName) ?? activeSchemaTables[0];
 
+  const handleSelectTable = (name: string) => {
+    setSelectedTableName(name);
+    setPage(1);
+  };
+
+  const handleRefreshTable = () => {
+    if (table) {
+      for (const k of Array.from(pageCacheRef.current.keys())) {
+        if (k.startsWith(`${activeDatabase?.id ?? 'none'}:${table.schema}.${table.name}:`)) {
+          pageCacheRef.current.delete(k);
+        }
+      }
+    }
+    setReloadTick((t) => t + 1);
+  };
+
   useEffect(() => {
     let cancelled = false;
-    if (!table || tab !== 'records') return;
+    if (!table) return;
+
+    const cacheKey = `${activeDatabase?.id ?? 'none'}:${table.schema}.${table.name}:${page}:${pageSize}`;
+    const cached = pageCacheRef.current.get(cacheKey);
+    if (cached) {
+      Promise.resolve().then(() => {
+        if (cancelled) return;
+        setPageData(cached.result);
+        setHasNextPage(cached.hasNextPage);
+        setError(null);
+        setLoading(false);
+      });
+      return () => {
+        cancelled = true;
+      };
+    }
 
     Promise.resolve().then(async () => {
       if (cancelled) return;
-      setSampleLoading(true);
-      setSampleError(null);
-      const res = await fetchTableSampleRows(table, activeDatabase);
+      setLoading(true);
+      setError(null);
+      const res = await fetchTablePage({
+        table,
+        database: activeDatabase,
+        page,
+        pageSize,
+      });
       if (cancelled) return;
-      setSampleLoading(false);
-      if (res.error) setSampleError(res.error);
-      else setSampleResult(res.result ?? null);
+      setLoading(false);
+      if (res.error) {
+        setError(res.error);
+      } else if (res.result) {
+        pageCacheRef.current.set(cacheKey, {
+          result: res.result,
+          hasNextPage: res.hasNextPage,
+        });
+        setPageData(res.result);
+        setHasNextPage(res.hasNextPage);
+      }
     });
 
     return () => {
       cancelled = true;
     };
-  }, [table, tab, activeDatabase]);
+  }, [table, activeDatabase, page, pageSize, reloadTick]);
 
   if (schemaLoading) {
     return (
@@ -73,10 +128,10 @@ export default function SchemaPage() {
               <button
                 type="button"
                 onClick={refreshActiveSchema}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-[#8B7CFF] px-4 py-2 text-xs font-medium text-white"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-[#1A5F3D] px-4 py-2 text-xs font-medium text-white hover:bg-[#23784F] active:bg-[#164029] transition-colors"
               >
                 <RefreshCw className="h-3.5 w-3.5" />
-                Refresh schema
+                Refresh tables
               </button>
             ) : undefined
           }
@@ -85,38 +140,55 @@ export default function SchemaPage() {
     );
   }
 
+  const rowStart = (page - 1) * pageSize + 1;
+  const rowEnd = (page - 1) * pageSize + (pageData?.rows.length ?? 0);
+
   return (
-    <div className="flex min-h-[calc(100vh-3.5rem)] flex-col lg:flex-row">
-      <aside className="w-full lg:w-60 shrink-0 border-b lg:border-b-0 lg:border-r border-[#242C3A] bg-[#0D1017]">
-        <SchemaTree
-          selectedTable={table.name}
-          onSelectTable={(name) => setSelectedTableName(name)}
-        />
+    <div className="flex min-h-[calc(100vh-3.5rem)] flex-col lg:flex-row bg-[#000000]">
+      <aside className="w-full lg:w-60 shrink-0 border-b lg:border-b-0 lg:border-r border-[#262626] bg-[#0A0A0A]">
+        <SchemaTree selectedTable={table.name} onSelectTable={handleSelectTable} />
       </aside>
 
-      <div className="min-w-0 flex-1 space-y-5 p-4 sm:p-6">
+      <div className="min-w-0 flex-1 space-y-4 bg-[#000000] p-4 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <div className="flex items-center gap-2.5">
-              <Table2 className="h-4 w-4 text-[#8B7CFF]" />
-              <h1 className="font-mono text-lg font-semibold text-[#F5F7FA]">
+              <Table2 className="h-4 w-4 text-[#FFFFFF]" />
+              <h1 className="font-mono text-lg font-semibold text-[#FFFFFF]">
                 {table.schema}.{table.name}
               </h1>
-              <span className="rounded-full border border-[#242C3A] bg-[#121722] px-2.5 py-0.5 font-mono text-xs text-[#929BAB]">
-                {formatNumber(table.rowCount)} rows
+              <span className="rounded-full border border-[#262626] bg-[#111111] px-2.5 py-0.5 font-mono text-xs text-[#A1A1AA]">
+                ~{formatNumber(table.rowCount)} rows
               </span>
             </div>
-            <p className="mt-1 text-xs text-[#929BAB]">{table.description}</p>
+            {table.description && (
+              <p className="mt-1 text-xs text-[#A1A1AA]">{table.description}</p>
+            )}
           </div>
 
           <div className="flex items-center gap-2">
+            <select
+              value={pageSize}
+              onChange={(e) => {
+                setPageSize(Number(e.target.value));
+                setPage(1);
+              }}
+              aria-label="Rows per page"
+              className="rounded-lg border border-[#262626] bg-[#111111] px-2.5 py-1.5 text-xs text-[#FFFFFF] focus:outline-none"
+            >
+              <option value={10}>10 rows / page</option>
+              <option value={15}>15 rows / page</option>
+              <option value={25}>25 rows / page</option>
+              <option value={50}>50 rows / page</option>
+            </select>
+
             {activeDatabase && (
               <button
                 type="button"
-                onClick={refreshActiveSchema}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-[#242C3A] bg-[#121722] px-3 py-1.5 text-xs text-[#929BAB] hover:text-[#F5F7FA]"
+                onClick={handleRefreshTable}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[#262626] bg-[#111111] px-3 py-1.5 text-xs text-[#FFFFFF] hover:bg-[#171717] transition-colors"
               >
-                <RefreshCw className="h-3.5 w-3.5" />
+                <RefreshCw className={`h-3.5 w-3.5 text-[#A1A1AA] ${loading ? 'animate-spin' : ''}`} />
                 Refresh
               </button>
             )}
@@ -128,90 +200,57 @@ export default function SchemaPage() {
                 );
                 router.push('/app/sql-editor');
               }}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[#242C3A] bg-[#121722] px-3 py-1.5 text-xs font-medium text-[#F5F7FA] hover:border-[#8B7CFF]/50"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#262626] bg-[#111111] px-3 py-1.5 text-xs font-medium text-[#FFFFFF] hover:bg-[#171717] transition-colors"
             >
-              <Code2 className="h-3.5 w-3.5 text-[#8B7CFF]" />
+              <Code2 className="h-3.5 w-3.5 text-[#FFFFFF]" />
               Query table
             </button>
           </div>
         </div>
 
-        <div className="flex items-center gap-2 border-b border-[#242C3A] pb-2">
-          <button
-            type="button"
-            onClick={() => setTab('columns')}
-            className={cn(
-              'rounded-lg px-3 py-1.5 text-xs font-medium',
-              tab === 'columns'
-                ? 'border border-[#242C3A] bg-[#171D29] text-[#F5F7FA]'
-                : 'text-[#929BAB] hover:text-[#F5F7FA]'
-            )}
-          >
-            Columns ({table.columns.length})
-          </button>
-          <button
-            type="button"
-            onClick={() => setTab('records')}
-            className={cn(
-              'rounded-lg px-3 py-1.5 text-xs font-medium',
-              tab === 'records'
-                ? 'border border-[#242C3A] bg-[#171D29] text-[#F5F7FA]'
-                : 'text-[#929BAB] hover:text-[#F5F7FA]'
-            )}
-          >
-            Sample Records
-          </button>
-        </div>
+        {loading && !pageData ? (
+          <LoadingSkeleton rows={6} />
+        ) : error ? (
+          <ErrorState message={error} onRetry={handleRefreshTable} />
+        ) : pageData ? (
+          <div className="space-y-3">
+            <QueryResultsTable
+              result={pageData}
+              pageSize={pageSize}
+              exportName={`${table.name}_page_${page}`}
+            />
 
-        {tab === 'columns' ? (
-          <div className="overflow-x-auto rounded-xl border border-[#242C3A] bg-[#121722]">
-            <table className="w-full text-left text-xs">
-              <thead>
-                <tr className="border-b border-[#242C3A] bg-[#0D1017] text-[#929BAB]">
-                  <th className="px-4 py-3 font-medium">Column</th>
-                  <th className="px-4 py-3 font-medium">Type</th>
-                  <th className="px-4 py-3 font-medium">Constraints</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#242C3A]/70">
-                {table.columns.map((col) => (
-                  <tr key={col.name}>
-                    <td className="px-4 py-3 font-mono font-medium text-[#F5F7FA]">{col.name}</td>
-                    <td className="px-4 py-3 font-mono text-[#8B7CFF]">{col.type}</td>
-                    <td className="px-4 py-3">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        {col.isPrimaryKey && (
-                          <span className="inline-flex items-center gap-1 rounded bg-[#F5B84B]/15 px-1.5 py-0.5 text-[10px] font-medium text-[#F5B84B]">
-                            <KeyRound className="h-2.5 w-2.5" /> PK
-                          </span>
-                        )}
-                        {col.isForeignKey && col.references && (
-                          <button
-                            type="button"
-                            onClick={() => setSelectedTableName(col.references!.table)}
-                            className="inline-flex items-center gap-1 rounded bg-[#32C48D]/15 px-1.5 py-0.5 text-[10px] font-medium text-[#32C48D]"
-                          >
-                            <Link2 className="h-2.5 w-2.5" /> FK → {col.references.table}
-                          </button>
-                        )}
-                        {!col.nullable && (
-                          <span className="rounded bg-[#171D29] px-1.5 py-0.5 text-[10px] text-[#929BAB]">
-                            NOT NULL
-                          </span>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            {/* Server-side Pagination Bar */}
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#262626] bg-[#111111] px-4 py-2.5 text-xs text-[#A1A1AA]">
+              <span>
+                {pageData.rows.length > 0
+                  ? `Showing rows ${rowStart}–${rowEnd}`
+                  : 'No rows on this page'}
+              </span>
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={page <= 1 || loading}
+                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                  className="inline-flex items-center gap-1 rounded-lg border border-[#262626] bg-[#171717] px-3 py-1 text-xs font-medium text-[#FFFFFF] hover:bg-[#262626] disabled:opacity-40 transition-colors"
+                >
+                  <ChevronLeft className="h-3.5 w-3.5" />
+                  Previous
+                </button>
+                <span className="px-2 font-mono text-xs text-[#FFFFFF]">Page {page}</span>
+                <button
+                  type="button"
+                  disabled={!hasNextPage || loading}
+                  onClick={() => setPage((p) => p + 1)}
+                  className="inline-flex items-center gap-1 rounded-lg border border-[#262626] bg-[#171717] px-3 py-1 text-xs font-medium text-[#FFFFFF] hover:bg-[#262626] disabled:opacity-40 transition-colors"
+                >
+                  Next
+                  <ChevronRight className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            </div>
           </div>
-        ) : sampleLoading ? (
-          <LoadingSkeleton rows={5} />
-        ) : sampleError ? (
-          <ErrorState message={sampleError} />
-        ) : sampleResult ? (
-          <QueryResultsTable result={sampleResult} pageSize={10} exportName={`${table.name}_sample`} />
         ) : null}
       </div>
     </div>

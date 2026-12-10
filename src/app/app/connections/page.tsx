@@ -116,11 +116,11 @@ export default function ConnectionsPage() {
     <div className="mx-auto max-w-4xl space-y-6 p-4 sm:p-6">
       <form
         onSubmit={handleAddConnection}
-        className="rounded-xl border border-[#242C3A] bg-[#121722] p-5 space-y-4"
+        className="rounded-xl border border-[#262626] bg-[#111111] p-5 shadow-[0_2px_12px_rgba(9,41,14,0.035)] space-y-4"
       >
         <div>
-          <h2 className="text-sm font-semibold text-[#F5F7FA]">Connect PostgreSQL Database</h2>
-          <p className="mt-0.5 text-xs text-[#929BAB]">
+          <h2 className="text-sm font-semibold text-[#FFFFFF]">Connect PostgreSQL Database</h2>
+          <p className="mt-0.5 text-xs text-[#A1A1AA]">
             Paste your PostgreSQL URL to test and query your live database. Saved locally in your
             browser (`localStorage`).
           </p>
@@ -131,7 +131,7 @@ export default function ConnectionsPage() {
             value={connName}
             onChange={(e) => setConnName(e.target.value)}
             placeholder="Label (e.g. Production DB)"
-            className="rounded-lg border border-[#242C3A] bg-[#0D1017] px-3 py-2 text-xs text-[#F5F7FA] placeholder-[#6E788B] focus:border-[#8B7CFF] focus:outline-none"
+            className="rounded-lg border border-[#262626] bg-[#111111] px-3 py-2 text-xs text-[#FFFFFF] placeholder-[#71717A] focus:border-[#23784F] focus:ring-2 focus:ring-[#23784F]/15 focus:outline-none"
           />
           <input
             required
@@ -139,7 +139,7 @@ export default function ConnectionsPage() {
             value={connUrl}
             onChange={(e) => setConnUrl(e.target.value)}
             placeholder="postgresql://user:password@host:5432/dbname"
-            className="sm:col-span-2 rounded-lg border border-[#242C3A] bg-[#0D1017] px-3 py-2 font-mono text-xs text-[#F5F7FA] placeholder-[#6E788B] focus:border-[#8B7CFF] focus:outline-none"
+            className="sm:col-span-2 rounded-lg border border-[#262626] bg-[#111111] px-3 py-2 font-mono text-xs text-[#FFFFFF] placeholder-[#71717A] focus:border-[#23784F] focus:ring-2 focus:ring-[#23784F]/15 focus:outline-none"
           />
         </div>
 
@@ -147,7 +147,7 @@ export default function ConnectionsPage() {
           <select
             value={sslMode}
             onChange={(e) => setSslMode(e.target.value as SSLMode)}
-            className="rounded-lg border border-[#242C3A] bg-[#0D1017] px-3 py-1.5 text-xs text-[#F5F7FA]"
+            className="rounded-lg border border-[#262626] bg-[#111111] px-3 py-1.5 text-xs text-[#FFFFFF] focus:border-[#23784F] focus:ring-2 focus:ring-[#23784F]/15 focus:outline-none"
           >
             <option value="require">SSL: require (Cloud / Neon / Supabase)</option>
             <option value="verify-full">SSL: verify-full</option>
@@ -157,7 +157,7 @@ export default function ConnectionsPage() {
           <button
             type="submit"
             disabled={testing}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-[#8B7CFF] px-4 py-2 text-xs font-medium text-white hover:bg-[#7968F5] disabled:opacity-60"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-[#1A5F3D] px-4 py-2 text-xs font-medium text-white hover:bg-[#23784F] active:bg-[#FFFFFF] disabled:opacity-60 transition-colors"
           >
             {testing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Plus className="h-3.5 w-3.5" />}
             {testing ? 'Testing PostgreSQL...' : 'Test & Connect'}
@@ -169,14 +169,14 @@ export default function ConnectionsPage() {
             className={cn(
               'flex items-start gap-2 rounded-lg border px-3 py-2.5 text-xs',
               testFeedback.ok
-                ? 'border-[#32C48D]/30 bg-[#32C48D]/10 text-[#32C48D]'
-                : 'border-[#F06B75]/30 bg-[#F06B75]/10 text-[#F06B75]'
+                ? 'border-[#67B98B]/45 bg-[#171717] text-[#FFFFFF]'
+                : 'border-[#D03839]/35 bg-[#E0ACA7]/20 text-[#D03839]'
             )}
           >
             {testFeedback.ok ? (
-              <CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5" />
+              <CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5 text-[#FFFFFF]" />
             ) : (
-              <XCircle className="h-4 w-4 shrink-0 mt-0.5" />
+              <XCircle className="h-4 w-4 shrink-0 mt-0.5 text-[#D03839]" />
             )}
             <span>{testFeedback.msg}</span>
           </div>
@@ -184,7 +184,7 @@ export default function ConnectionsPage() {
       </form>
 
       <div className="space-y-2.5">
-        <h3 className="text-xs font-semibold uppercase tracking-wider text-[#929BAB]">
+        <h3 className="text-xs font-semibold uppercase tracking-wider text-[#A1A1AA]">
           Connected Databases
         </h3>
         {databases.length === 0 ? (
@@ -199,23 +199,23 @@ export default function ConnectionsPage() {
               <div
                 key={db.id}
                 className={cn(
-                  'flex flex-wrap items-center justify-between gap-3 rounded-xl border p-4 transition-colors',
-                  isCurrent ? 'border-[#8B7CFF]/50 bg-[#121722]' : 'border-[#242C3A] bg-[#121722]/60'
+                  'flex flex-wrap items-center justify-between gap-3 rounded-xl border p-4 shadow-[0_2px_12px_rgba(9,41,14,0.035)] transition-colors',
+                  isCurrent ? 'border-[#23784F] bg-[#111111]' : 'border-[#262626] bg-[#111111]'
                 )}
               >
                 <div className="flex items-center gap-3">
-                  <Database className="h-4 w-4 text-[#8B7CFF]" />
+                  <Database className="h-4 w-4 text-[#FFFFFF]" />
                   <div>
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-sm font-medium text-[#F5F7FA]">{db.name}</span>
+                      <span className="text-sm font-medium text-[#FFFFFF]">{db.name}</span>
                       <ConnectionStatus status={db.status} latencyMs={db.latencyMs} />
                       {isCurrent && (
-                        <span className="rounded bg-[#8B7CFF]/15 px-2 py-0.5 text-[10px] font-medium text-[#C7C0FF]">
+                        <span className="rounded bg-[#171717] px-2 py-0.5 text-[10px] font-medium text-[#FFFFFF]">
                           Active
                         </span>
                       )}
                     </div>
-                    <p className="mt-0.5 font-mono text-[11px] text-[#929BAB]">
+                    <p className="mt-0.5 font-mono text-[11px] text-[#A1A1AA]">
                       {db.host}:{db.port}/{db.database} · {db.tableCount} tables · {db.sizeLabel}
                     </p>
                   </div>
@@ -227,12 +227,12 @@ export default function ConnectionsPage() {
                       type="button"
                       disabled={retestingId === db.id}
                       onClick={() => handleRetest(db)}
-                      className="inline-flex items-center gap-1 rounded-lg border border-[#242C3A] bg-[#171D29] px-2.5 py-1.5 text-xs text-[#929BAB] hover:text-[#F5F7FA]"
+                      className="inline-flex items-center gap-1 rounded-lg border border-[#262626] bg-[#111111] px-2.5 py-1.5 text-xs text-[#FFFFFF] hover:bg-[#171717] transition-colors"
                     >
                       {retestingId === db.id ? (
                         <Loader2 className="h-3 w-3 animate-spin" />
                       ) : (
-                        <RefreshCw className="h-3 w-3" />
+                        <RefreshCw className="h-3 w-3 text-[#A1A1AA]" />
                       )}
                       Test
                     </button>
@@ -244,7 +244,7 @@ export default function ConnectionsPage() {
                         setActiveDatabaseId(db.id);
                         pushToast({ title: `Switched to ${db.name}`, variant: 'info' });
                       }}
-                      className="rounded-lg border border-[#242C3A] bg-[#171D29] px-3 py-1.5 text-xs text-[#F5F7FA] hover:border-[#8B7CFF]/40"
+                      className="rounded-lg border border-[#262626] bg-[#111111] px-3 py-1.5 text-xs text-[#FFFFFF] hover:bg-[#171717] transition-colors"
                     >
                       Use
                     </button>
@@ -252,7 +252,7 @@ export default function ConnectionsPage() {
                   <button
                     type="button"
                     onClick={() => removeDatabase(db.id)}
-                    className="rounded-lg border border-[#242C3A] bg-[#171D29] p-1.5 text-[#929BAB] hover:text-[#F06B75]"
+                    className="rounded-lg border border-[#262626] bg-[#111111] p-1.5 text-[#A1A1AA] hover:bg-[#E0ACA7]/20 hover:text-[#D03839] transition-colors"
                     aria-label="Remove database"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
@@ -264,13 +264,13 @@ export default function ConnectionsPage() {
         )}
       </div>
 
-      <div className="rounded-xl border border-[#242C3A] bg-[#121722] px-5">
+      <div className="rounded-xl border border-[#262626] bg-[#111111] px-5 shadow-[0_2px_12px_rgba(9,41,14,0.035)]">
         <div className="flex items-center justify-between py-4">
           <div className="flex items-center gap-3">
-            <ShieldCheck className="h-4 w-4 text-[#32C48D]" />
+            <ShieldCheck className="h-4 w-4 text-[#FFFFFF]" />
             <div>
-              <p className="text-xs font-medium text-[#F5F7FA]">Read-Only Guardrail</p>
-              <p className="text-[11px] text-[#929BAB]">
+              <p className="text-xs font-medium text-[#FFFFFF]">Read-Only Guardrail</p>
+              <p className="text-[11px] text-[#A1A1AA]">
                 Block INSERT, UPDATE, DELETE, and DDL commands across all sessions.
               </p>
             </div>
@@ -284,7 +284,7 @@ export default function ConnectionsPage() {
             }
             className={cn(
               'h-5 w-9 rounded-full transition-colors',
-              securitySettings.readOnlyMode ? 'bg-[#32C48D]' : 'bg-[#242C3A]'
+              securitySettings.readOnlyMode ? 'bg-[#23784F]' : 'bg-[#333333]'
             )}
           >
             <span

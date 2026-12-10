@@ -11,7 +11,7 @@ import { DatabaseSelector } from '@/components/ui/DatabaseSelector';
 const NAV_ITEMS = [
   { href: '/app', label: 'Voice Assistant', icon: Mic, exact: true },
   { href: '/app/sql-editor', label: 'SQL Editor', icon: Code2 },
-  { href: '/app/schema', label: 'Data Tables', icon: Table2 },
+  { href: '/app/schema', label: 'Tables', icon: Table2 },
   { href: '/app/connections', label: 'Connections', icon: Database },
 ];
 
@@ -30,22 +30,22 @@ export function Sidebar({
   };
 
   const body = (
-    <div className="flex h-full flex-col border-r border-[#242C3A] bg-[#0D1017]">
-      <div className="flex h-14 items-center justify-between border-b border-[#242C3A] px-4">
+    <div className="flex h-full flex-col border-r border-[#262626] bg-[#0A0A0A]">
+      <div className="flex h-14 items-center justify-between border-b border-[#262626] px-4">
         <Link href="/">
           <BrandLogo size="sm" />
         </Link>
         <button
           type="button"
           onClick={onCloseMobile}
-          className="lg:hidden rounded-md p-1 text-[#929BAB] hover:text-[#F5F7FA]"
+          className="lg:hidden rounded-md p-1 text-[#A1A1AA] hover:bg-[#171717] hover:text-[#FFFFFF]"
           aria-label="Close navigation"
         >
           <X className="h-4 w-4" />
         </button>
       </div>
 
-      <div className="border-b border-[#242C3A] p-3">
+      <div className="border-b border-[#262626] p-3">
         <DatabaseSelector compact />
       </div>
 
@@ -61,11 +61,11 @@ export function Sidebar({
               className={cn(
                 'flex items-center gap-2.5 rounded-lg border px-3 py-2 text-[13px] font-medium transition-colors',
                 active
-                  ? 'border-[#242C3A] bg-[#171D29] text-[#F5F7FA]'
-                  : 'border-transparent text-[#929BAB] hover:bg-[#121722] hover:text-[#F5F7FA]'
+                  ? 'border-[#2E2E2E] bg-[#171717] text-[#FFFFFF]'
+                  : 'border-transparent text-[#A1A1AA] hover:bg-[#111111] hover:text-[#FFFFFF]'
               )}
             >
-              <Icon className={cn('h-4 w-4', active ? 'text-[#8B7CFF]' : 'text-[#7C8598]')} />
+              <Icon className={cn('h-4 w-4', active ? 'text-[#FFFFFF]' : 'text-[#A1A1AA]')} />
               <span>{item.label}</span>
             </Link>
           );
@@ -82,8 +82,8 @@ export function Sidebar({
 
       {mobileOpen && (
         <div className="fixed inset-0 z-50 flex lg:hidden">
-          <div className="fixed inset-0 bg-black/70" onClick={onCloseMobile} />
-          <div className="relative z-10 h-full w-[236px]">{body}</div>
+          <div className="fixed inset-0 bg-black/75 backdrop-blur-[1px]" onClick={onCloseMobile} />
+          <div className="relative z-10 h-full w-[236px] shadow-soft">{body}</div>
         </div>
       )}
     </>
