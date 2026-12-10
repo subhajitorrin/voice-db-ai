@@ -62,28 +62,13 @@ export function VoiceOrb({
     ? 'border-[#F06B75]'
     : 'border-[#242C3A]';
 
-  const statusPill = {
-    idle: { label: 'Ready · Click to speak', color: 'text-[#929BAB] border-[#242C3A] bg-[#171D29]' },
-    listening: {
-      label: `Microphone active · ${formatTimerSeconds(durationSec)}`,
-      color: 'text-[#8B7CFF] border-[#8B7CFF]/40 bg-[#8B7CFF]/10',
-    },
-    processing: {
-      label: processingPhase || 'Understanding your request...',
-      color: 'text-[#8B7CFF] border-[#8B7CFF]/40 bg-[#8B7CFF]/10',
-    },
-    speaking: {
-      label: isPaused ? 'Voice paused' : 'Speaking response',
-      color: 'text-[#32C48D] border-[#32C48D]/40 bg-[#32C48D]/10',
-    },
-    interrupted: {
-      label: 'Interrupted · Ready when you are',
-      color: 'text-[#F5B84B] border-[#F5B84B]/40 bg-[#F5B84B]/10',
-    },
-    error: {
-      label: 'Microphone unavailable',
-      color: 'text-[#F06B75] border-[#F06B75]/40 bg-[#F06B75]/10',
-    },
+  const statusText = {
+    idle: 'Tap microphone to ask',
+    listening: `Listening · ${formatTimerSeconds(durationSec)}`,
+    processing: processingPhase || 'Thinking...',
+    speaking: isPaused ? 'Paused' : 'Speaking answer...',
+    interrupted: 'Paused · Tap to speak',
+    error: 'Microphone unavailable',
   }[state];
 
   const handlePrimaryOrbClick = () => {
@@ -94,47 +79,18 @@ export function VoiceOrb({
   };
 
   return (
-    <div
-      className={cn(
-        'flex flex-col items-center justify-center rounded-2xl border border-[#242C3A] bg-[#121722]/90 px-5 py-6 text-center',
-        className
-      )}
-    >
-      {/* Status indicator */}
-      <div
-        className={cn(
-          'inline-flex items-center gap-2 rounded-full border px-3 py-1 text-[11px] font-medium transition-colors',
-          statusPill.color
-        )}
-      >
-        {isListening && <span className="h-2 w-2 rounded-full bg-[#F06B75] animate-pulse" />}
-        {isProcessing && <Loader2 className="h-3 w-3 animate-spin" />}
-        {isSpeaking && !isPaused && <Volume2 className="h-3 w-3" />}
-        <span>{statusPill.label}</span>
-      </div>
-
+    <div className={cn('flex flex-col items-center justify-center py-4 text-center', className)}>
       {/* Circular Microphone Orb */}
-      <div className="relative my-6 flex items-center justify-center">
-        {/* Outer reactive pulse rings */}
+      <div className="relative my-4 flex items-center justify-center">
         {(isListening || (isSpeaking && !isPaused)) && (
-          <>
-            <motion.div
-              className={cn(
-                'absolute h-36 w-36 rounded-full border',
-                isSpeaking ? 'border-[#32C48D]/30' : 'border-[#8B7CFF]/35'
-              )}
-              animate={{ scale: [1, 1.24, 1], opacity: [0.6, 0, 0.6] }}
-              transition={{ duration: 2.1, repeat: Infinity, ease: 'easeInOut' }}
-            />
-            <motion.div
-              className={cn(
-                'absolute h-44 w-44 rounded-full border',
-                isSpeaking ? 'border-[#32C48D]/15' : 'border-[#8B7CFF]/20'
-              )}
-              animate={{ scale: [1, 1.18, 1], opacity: [0.4, 0, 0.4] }}
-              transition={{ duration: 2.6, repeat: Infinity, ease: 'easeInOut', delay: 0.3 }}
-            />
-          </>
+          <motion.div
+            className={cn(
+              'absolute h-36 w-36 rounded-full border',
+              isSpeaking ? 'border-[#32C48D]/35' : 'border-[#8B7CFF]/40'
+            )}
+            animate={{ scale: [1, 1.22, 1], opacity: [0.65, 0, 0.65] }}
+            transition={{ duration: 2, repeat: Infinity, ease: 'easeInOut' }}
+          />
         )}
 
         <motion.button
@@ -144,7 +100,7 @@ export function VoiceOrb({
           whileTap={{ scale: 0.97 }}
           aria-label={isListening ? 'Stop listening' : 'Start voice query'}
           className={cn(
-            'relative z-10 flex h-28 w-28 items-center justify-center rounded-full border-2 bg-[#171D29] shadow-2xl transition-all cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#8B7CFF]/60',
+            'relative z-10 flex h-28 w-28 items-center justify-center rounded-full border-2 bg-[#121722] shadow-2xl transition-all cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#8B7CFF]/60',
             ringColor
           )}
         >
@@ -161,7 +117,7 @@ export function VoiceOrb({
                 ? 'bg-[#F5B84B]/15 text-[#F5B84B]'
                 : isError
                 ? 'bg-[#F06B75]/15 text-[#F06B75]'
-                : 'bg-[#121722] text-[#F5F7FA] hover:bg-[#8B7CFF]/15 hover:text-[#8B7CFF]'
+                : 'bg-[#171D29] text-[#F5F7FA] hover:bg-[#8B7CFF]/15 hover:text-[#8B7CFF]'
             )}
           >
             {isListening ? (
@@ -181,110 +137,67 @@ export function VoiceOrb({
         </motion.button>
       </div>
 
-      {/* Waveform & State Details */}
-      <div className="w-full max-w-md min-h-[54px] flex flex-col items-center justify-center">
+      {/* Simple Human Status Label */}
+      <p className="mt-2 text-xs font-medium text-[#D1D7E2]">{statusText}</p>
+
+      {/* Active Waveform / Controls */}
+      <div className="mt-3 w-full min-h-[56px] flex flex-col items-center justify-center">
         {isListening && (
-          <div className="w-full space-y-2">
-            <AudioWaveform active color="#8B7CFF" />
-            <p className="text-xs text-[#F5F7FA] font-medium min-h-[18px]">
-              {liveTranscript || 'Listening to your question...'}
-            </p>
+          <div className="w-full space-y-2.5">
+            <AudioWaveform active color="#8B7CFF" bars={12} />
+            {liveTranscript && (
+              <p className="text-xs text-[#F5F7FA] leading-relaxed">&ldquo;{liveTranscript}&rdquo;</p>
+            )}
             <button
               type="button"
               onClick={onStopListening}
-              className="mt-1 inline-flex items-center gap-1.5 rounded-lg bg-[#8B7CFF] px-3.5 py-1.5 text-xs font-medium text-white hover:bg-[#7968F5]"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#8B7CFF] px-3.5 py-1.5 text-xs font-medium text-white hover:bg-[#7968F5]"
             >
               <Square className="h-3 w-3 fill-current" />
-              Done speaking
+              Done
             </button>
           </div>
         )}
 
-        {isProcessing && (
-          <div className="w-full max-w-xs space-y-2.5">
-            <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#171D29]">
-              <motion.div
-                className="h-full bg-[#8B7CFF]"
-                initial={{ width: '15%' }}
-                animate={{ width: ['20%', '65%', '92%'] }}
-                transition={{ duration: 1.6, repeat: Infinity }}
-              />
-            </div>
-            <div className="flex justify-center gap-2 text-[11px] text-[#929BAB]">
-              <span className="text-[#F5F7FA]">{processingPhase}</span>
-            </div>
-          </div>
-        )}
-
         {isSpeaking && (
-          <div className="w-full space-y-3">
-            <AudioWaveform active paused={isPaused} color="#32C48D" />
-            <div className="flex flex-wrap items-center justify-center gap-2">
+          <div className="w-full space-y-2.5">
+            <AudioWaveform active paused={isPaused} color="#32C48D" bars={12} />
+            <div className="flex items-center justify-center gap-2">
               <button
                 type="button"
                 onClick={onTogglePauseSpeaking}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-[#242C3A] bg-[#171D29] px-3 py-1.5 text-xs font-medium text-[#F5F7FA] hover:border-[#344054]"
+                className="inline-flex items-center gap-1 rounded-lg border border-[#242C3A] bg-[#121722] px-2.5 py-1 text-xs text-[#F5F7FA]"
               >
                 {isPaused ? <Play className="h-3 w-3" /> : <Pause className="h-3 w-3" />}
-                {isPaused ? 'Resume voice' : 'Pause voice'}
+                {isPaused ? 'Resume' : 'Pause'}
               </button>
               <button
                 type="button"
                 onClick={onStopSpeaking}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-[#242C3A] bg-[#171D29] px-3 py-1.5 text-xs font-medium text-[#929BAB] hover:text-[#F5F7FA]"
+                className="inline-flex items-center gap-1 rounded-lg border border-[#242C3A] bg-[#121722] px-2.5 py-1 text-xs text-[#929BAB] hover:text-[#F5F7FA]"
               >
-                <Square className="h-3 w-3" />
-                Stop speaking
+                Stop
               </button>
               <button
                 type="button"
                 onClick={onInterrupt}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-[#F5B84B]/30 bg-[#F5B84B]/10 px-3 py-1.5 text-xs font-medium text-[#F5B84B] hover:bg-[#F5B84B]/20"
+                className="inline-flex items-center gap-1 rounded-lg border border-[#F5B84B]/30 bg-[#F5B84B]/10 px-2.5 py-1 text-xs text-[#F5B84B]"
               >
-                <Mic className="h-3 w-3" />
                 Interrupt
               </button>
             </div>
           </div>
         )}
 
-        {isInterrupted && (
-          <div className="space-y-2">
-            <p className="text-xs text-[#929BAB]">
-              Response interrupted. Tap the orb to ask a follow-up question.
-            </p>
-            <button
-              type="button"
-              onClick={onStartListening}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-[#8B7CFF] px-3.5 py-1.5 text-xs font-medium text-white hover:bg-[#7968F5]"
-            >
-              <Mic className="h-3.5 w-3.5" />
-              Speak again
-            </button>
-          </div>
-        )}
-
         {isError && (
-          <div className="space-y-2">
-            <p className="text-xs text-[#F06B75]">
-              Microphone input unavailable or permission denied. You can retry or use Mock Voice
-              simulation.
-            </p>
-            <button
-              type="button"
-              onClick={onRetry}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[#242C3A] bg-[#171D29] px-3.5 py-1.5 text-xs font-medium text-[#F5F7FA] hover:border-[#8B7CFF]/50"
-            >
-              <RotateCcw className="h-3.5 w-3.5" />
-              Retry microphone
-            </button>
-          </div>
-        )}
-
-        {state === 'idle' && (
-          <p className="text-xs text-[#929BAB]">
-            Tap the orb and ask about revenue, orders, inventory, or schema structure.
-          </p>
+          <button
+            type="button"
+            onClick={onRetry}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-[#242C3A] bg-[#121722] px-3 py-1.5 text-xs text-[#F5F7FA]"
+          >
+            <RotateCcw className="h-3.5 w-3.5" />
+            Try again
+          </button>
         )}
       </div>
     </div>

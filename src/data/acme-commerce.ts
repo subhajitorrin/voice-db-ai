@@ -587,15 +587,15 @@ export const AI_INSIGHTS: AIInsight[] = [
 export const INITIAL_CONVERSATIONS: ConversationSession[] = [
   {
     id: 'conv-top-customers',
-    title: 'Top 10 customers by revenue',
+    title: 'Top customers this month',
     databaseId: 'db-acme-prod',
     updatedAt: '2 mins ago',
-    preview: 'I analyzed your orders and customers tables. Here are the top 10...',
+    preview: 'Aarav Mehta is your top customer with ₹1,46,700 in orders.',
     messages: [
       {
         id: 'm-1',
         role: 'user',
-        content: 'Show me the top 10 customers by total revenue this month.',
+        content: 'Who are my top 10 customers by revenue this month?',
         timestamp: '14:21',
         inputMode: 'voice',
       },
@@ -603,12 +603,12 @@ export const INITIAL_CONVERSATIONS: ConversationSession[] = [
         id: 'm-2',
         role: 'assistant',
         content:
-          'I analyzed your `orders` and `customers` tables across December 2026. Here are the top 10 customers ranked by total revenue, led by Aarav Mehta at ₹1,46,700.',
+          'Aarav Mehta is your #1 customer this month with ₹1,46,700 across 4 orders, followed by Priya Nair (₹1,18,400) and Rohan Kulkarni (₹97,800).',
         timestamp: '14:21',
         sql: `SELECT\n    c.name,\n    c.country,\n    COUNT(o.id) AS orders,\n    SUM(o.total_amount) AS revenue\nFROM customers c\nJOIN orders o\n    ON c.id = o.customer_id\nWHERE o.status != 'cancelled'\nGROUP BY c.id, c.name, c.country\nORDER BY revenue DESC\nLIMIT 10;`,
         sqlStatus: 'executed',
         queryType: 'read',
-        insightNote: 'Top 3 customers account for 43% of December sample revenue (₹3,62,900).',
+        insightNote: 'Top 3 customers account for 43% of this month’s revenue (₹3,62,900).',
         results: {
           columns: [
             { name: 'name', type: 'varchar' },
@@ -630,101 +630,6 @@ export const INITIAL_CONVERSATIONS: ConversationSession[] = [
           ],
           rowCount: 10,
           executionTimeMs: 24,
-        },
-        chart: {
-          type: 'bar',
-          title: 'Top Customer Revenue (INR)',
-          xKey: 'name',
-          yKey: 'revenue',
-          isCurrency: true,
-          data: [
-            { name: 'Aarav M.', revenue: 146700 },
-            { name: 'Priya N.', revenue: 118400 },
-            { name: 'Rohan K.', revenue: 97800 },
-            { name: 'Ananya S.', revenue: 84200 },
-            { name: 'Vikram R.', revenue: 76900 },
-            { name: 'Meera I.', revenue: 68500 },
-          ],
-        },
-      },
-    ],
-  },
-  {
-    id: 'conv-low-stock',
-    title: 'Low stock inventory alert',
-    databaseId: 'db-acme-prod',
-    updatedAt: '19 mins ago',
-    preview: '4 products currently have fewer than 10 units remaining in stock...',
-    messages: [
-      {
-        id: 'm-3',
-        role: 'user',
-        content: 'Which products are running low?',
-        timestamp: '14:04',
-        inputMode: 'voice',
-      },
-      {
-        id: 'm-4',
-        role: 'assistant',
-        content:
-          '4 products in `products` currently have fewer than 10 units in stock. Smart Air Quality Sensor is lowest at 4 units.',
-        timestamp: '14:04',
-        sql: `SELECT\n    p.id,\n    p.name,\n    c.name AS category,\n    p.stock_quantity,\n    p.price\nFROM products p\nJOIN categories c ON c.id = p.category_id\nWHERE p.stock_quantity < 10\nORDER BY p.stock_quantity ASC;`,
-        sqlStatus: 'executed',
-        queryType: 'read',
-        results: {
-          columns: [
-            { name: 'id', type: 'bigint' },
-            { name: 'name', type: 'varchar' },
-            { name: 'category', type: 'varchar' },
-            { name: 'stock_quantity', type: 'integer' },
-            { name: 'price', type: 'numeric' },
-          ],
-          rows: [
-            { id: 209, name: 'Smart Air Quality Sensor', category: 'Smart Home', stock_quantity: 4, price: 9600 },
-            { id: 204, name: 'Aura Smart Desk Lamp', category: 'Smart Home', stock_quantity: 5, price: 7900 },
-            { id: 202, name: 'ErgoKey Mechanical Keyboard', category: 'Workstation Gear', stock_quantity: 6, price: 14800 },
-            { id: 206, name: 'Thunderbolt 4 Hub 12-in-1', category: 'Accessories', stock_quantity: 8, price: 11200 },
-          ],
-          rowCount: 4,
-          executionTimeMs: 14,
-        },
-      },
-    ],
-  },
-  {
-    id: 'conv-monthly-sales',
-    title: 'Monthly sales comparison',
-    databaseId: 'db-acme-analytics',
-    updatedAt: 'Yesterday',
-    preview: 'Revenue grew steadily from ₹18,40,000 in Jan to ₹46,85,000 in Dec...',
-    messages: [
-      {
-        id: 'm-5',
-        role: 'user',
-        content: 'Compare monthly sales across 2026.',
-        timestamp: 'Yesterday',
-        inputMode: 'text',
-      },
-      {
-        id: 'm-6',
-        role: 'assistant',
-        content:
-          'Revenue grew 154% from January (₹18,40,000) to December (₹46,85,000), with the strongest acceleration in Q4.',
-        timestamp: 'Yesterday',
-        sql: `SELECT\n    TO_CHAR(created_at, 'Mon') AS month,\n    COUNT(*) AS orders,\n    SUM(total_amount) AS revenue\nFROM orders\nWHERE status != 'cancelled'\nGROUP BY 1, DATE_TRUNC('month', created_at)\nORDER BY DATE_TRUNC('month', created_at);`,
-        sqlStatus: 'executed',
-        queryType: 'read',
-        chart: {
-          type: 'area',
-          title: '2026 Monthly Revenue Trend (INR)',
-          xKey: 'month',
-          yKey: 'revenue',
-          isCurrency: true,
-          data: REVENUE_BY_MONTH.slice(6).map((m) => ({
-            month: m.month,
-            revenue: m.revenue,
-          })),
         },
       },
     ],

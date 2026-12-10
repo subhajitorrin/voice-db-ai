@@ -15,6 +15,32 @@ import { useApp } from '@/context/app-context';
 
 const MONEY_COLUMN_HINT = /(amount|revenue|price|total|inr|cost|spend|monthly_inr)/i;
 
+const FRIENDLY_LABELS: Record<string, string> = {
+  name: 'Name',
+  country: 'Country',
+  orders: 'Orders',
+  revenue: 'Total Spent',
+  total_amount: 'Order Total',
+  stock_quantity: 'Stock Left',
+  price: 'Price',
+  payment_method: 'Payment Method',
+  payment_status: 'Status',
+  created_at: 'Date',
+  customer: 'Customer',
+  month: 'Month',
+  area: 'Area',
+  what_it_tracks: 'What It Tracks',
+  records: 'Total Records',
+};
+
+function formatColumnLabel(col: string): string {
+  if (FRIENDLY_LABELS[col]) return FRIENDLY_LABELS[col];
+  return col
+    .split('_')
+    .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+    .join(' ');
+}
+
 export function QueryResultsTable({
   result,
   pageSize = 6,
@@ -83,40 +109,38 @@ export function QueryResultsTable({
   };
 
   return (
-    <div className={cn('overflow-hidden rounded-lg border border-[#242C3A] bg-[#0D1017]', className)}>
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#242C3A] bg-[#121722] px-3 py-2">
-        <div className="flex items-center gap-3 text-xs">
-          <span className="font-medium text-[#F5F7FA]">{result.rowCount} rows</span>
-          <span className="text-[#929BAB] font-mono">{result.executionTimeMs} ms</span>
-        </div>
-
-        {showExports && (
+    <div className={cn('overflow-hidden rounded-xl border border-[#242C3A] bg-[#0D1017]', className)}>
+      {showExports && (
+        <div className="flex items-center justify-between gap-2 border-b border-[#242C3A] bg-[#121722] px-4 py-2.5">
+          <span className="text-xs text-[#929BAB]">
+            Showing <span className="font-medium text-[#F5F7FA]">{result.rowCount}</span> results
+          </span>
           <div className="flex items-center gap-1.5">
             {(['CSV', 'JSON'] as const).map((fmt) => (
               <button
                 key={fmt}
                 type="button"
                 onClick={() => handleExport(fmt)}
-                className="inline-flex items-center gap-1 rounded-md border border-[#242C3A] bg-[#171D29] px-2 py-1 text-[11px] font-medium text-[#929BAB] hover:border-[#8B7CFF]/40 hover:text-[#F5F7FA] transition-colors"
+                className="inline-flex items-center gap-1 rounded-md border border-[#242C3A] bg-[#171D29] px-2.5 py-1 text-[11px] font-medium text-[#D1D7E2] hover:border-[#8B7CFF]/40 hover:text-[#F5F7FA] transition-colors"
               >
                 <Download className="h-3 w-3" />
                 {fmt}
               </button>
             ))}
           </div>
-        )}
-      </div>
+        </div>
+      )}
 
       <div className="overflow-x-auto">
         <table className="w-full border-collapse text-left text-xs">
           <thead>
-            <tr className="border-b border-[#242C3A] bg-[#121722]/60">
+            <tr className="border-b border-[#242C3A] bg-[#121722]/70">
               {result.columns.map((col) => (
                 <th
                   key={col.name}
                   className={cn(
                     'whitespace-nowrap font-medium text-[#929BAB]',
-                    compact ? 'px-3 py-2' : 'px-4 py-2.5'
+                    compact ? 'px-3.5 py-2.5' : 'px-4 py-3'
                   )}
                 >
                   <button
@@ -124,7 +148,7 @@ export function QueryResultsTable({
                     onClick={() => toggleSort(col.name)}
                     className="inline-flex items-center gap-1.5 hover:text-[#F5F7FA] transition-colors"
                   >
-                    <span className="font-mono text-[#F5F7FA]">{col.name}</span>
+                    <span>{formatColumnLabel(col.name)}</span>
                     {sortCol === col.name ? (
                       sortDir === 'asc' ? (
                         <ArrowUp className="h-3 w-3 text-[#8B7CFF]" />
@@ -132,16 +156,16 @@ export function QueryResultsTable({
                         <ArrowDown className="h-3 w-3 text-[#8B7CFF]" />
                       )
                     ) : (
-                      <ArrowUpDown className="h-3 w-3 opacity-40" />
+                      <ArrowUpDown className="h-3 w-3 opacity-35" />
                     )}
                   </button>
                 </th>
               ))}
             </tr>
           </thead>
-          <tbody className="divide-y divide-[#242C3A]/70">
+          <tbody className="divide-y divide-[#242C3A]/60">
             {pagedRows.map((row, idx) => (
-              <tr key={idx} className="transition-colors hover:bg-[#171D29]/55">
+              <tr key={idx} className="transition-colors hover:bg-[#171D29]/45">
                 {result.columns.map((col) => {
                   const raw = row[col.name];
                   const isMoney =
@@ -150,9 +174,14 @@ export function QueryResultsTable({
                     !col.name.includes('id');
 
                   let display: React.ReactNode =
-                    raw === null || raw === undefined ? 'NULL' : String(raw);
+                    raw === null || raw === undefined ? '—' : String(raw);
+
                   if (isMoney && typeof raw === 'number') {
-                    display = <span className="font-mono text-[#F5F7FA]">{formatINR(raw)}</span>;
+                    display = (
+                      <span className="font-medium tabular-nums text-[#F5F7FA]">
+                        {formatINR(raw)}
+                      </span>
+                    );
                   } else if (col.name.includes('status')) {
                     const statusVal = String(raw).toLowerCase();
                     const pillClass =
@@ -171,16 +200,31 @@ export function QueryResultsTable({
                         {String(raw)}
                       </span>
                     );
+                  } else if (col.name === 'stock_quantity' && typeof raw === 'number') {
+                    display = (
+                      <span
+                        className={cn(
+                          'font-medium tabular-nums',
+                          raw < 10 ? 'text-[#F5B84B]' : 'text-[#F5F7FA]'
+                        )}
+                      >
+                        {raw} left
+                      </span>
+                    );
                   } else if (typeof raw === 'number') {
-                    display = <span className="font-mono text-[#F5F7FA]">{raw}</span>;
+                    display = (
+                      <span className="tabular-nums text-[#F5F7FA]">
+                        {raw.toLocaleString('en-IN')}
+                      </span>
+                    );
                   }
 
                   return (
                     <td
                       key={col.name}
                       className={cn(
-                        'whitespace-nowrap text-[#D1D7E2]',
-                        compact ? 'px-3 py-2' : 'px-4 py-2.5'
+                        'whitespace-nowrap text-[#E2E6EF]',
+                        compact ? 'px-3.5 py-2.5' : 'px-4 py-3'
                       )}
                     >
                       {display}
@@ -194,7 +238,7 @@ export function QueryResultsTable({
       </div>
 
       {totalPages > 1 && (
-        <div className="flex items-center justify-between border-t border-[#242C3A] bg-[#121722]/60 px-3 py-2 text-xs text-[#929BAB]">
+        <div className="flex items-center justify-between border-t border-[#242C3A] bg-[#121722]/60 px-3.5 py-2 text-xs text-[#929BAB]">
           <span>
             Page {safePage} of {totalPages}
           </span>
