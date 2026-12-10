@@ -2,6 +2,7 @@
 
 import React, { useMemo, useState } from 'react';
 import {
+  Download,
   Lock,
   LockOpen,
   Mic,
@@ -60,6 +61,7 @@ export default function VoiceAssistantPage() {
   } = useVoice();
 
   const [textInput, setTextInput] = useState('');
+  const [rightView, setRightView] = useState<'schema' | 'data'>('schema');
 
   const activeConversation = useMemo(
     () => conversations.find((c) => c.id === activeConvId) ?? conversations[0],
@@ -94,6 +96,32 @@ export default function VoiceAssistantPage() {
     setActiveConvId(session.id);
     setLiveActivity(null);
   };
+
+  const latestResultMsg = useMemo(() => {
+    for (let i = visibleItems.length - 1; i >= 0; i -= 1) {
+      const m = visibleItems[i];
+      if (m.role === 'assistant' && m.results && m.results.rows.length > 0) {
+        return m;
+      }
+    }
+    return null;
+  }, [visibleItems]);
+
+  React.useEffect(() => {
+    if (latestResultMsg?.id) {
+      setRightView('data');
+    }
+  }, [latestResultMsg?.id]);
+
+  React.useEffect(() => {
+    const onExportCsv = () => {
+      if (latestResultMsg) {
+        handleExportMessage(latestResultMsg);
+      }
+    };
+    window.addEventListener('voicedb:export-csv', onExportCsv);
+    return () => window.removeEventListener('voicedb:export-csv', onExportCsv);
+  }, [latestResultMsg]);
 
   const handleExportMessage = (msg: AssistantMessage) => {
     if (!msg.results) return;
@@ -212,12 +240,98 @@ export default function VoiceAssistantPage() {
         </div>
       </section>
 
-      {/* RIGHT PANEL: Interactive Database Schema Visualizer */}
-      <section className="hidden lg:block flex-1 bg-[#000000]">
-        <SchemaVisualizer
-          tables={activeSchemaTables}
-          databaseName={activeDatabase?.name}
-        />
+      {/* RIGHT PANEL: Schema Visualizer & Query Data View */}
+      <section className="relative hidden lg:flex flex-1 flex-col bg-[#000000] overflow-hidden">
+        {latestResultMsg && (
+          <div className="absolute right-4 top-4 z-20 flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => handleExportMessage(latestResultMsg)}
+              className="inline-flex items-center gap-1.5 rounded-full border border-[#262626] bg-[#111111]/90 px-3 py-1.5 text-[11px] font-medium text-[#E4E4E7] hover:bg-[#171717] hover:text-[#FFFFFF] backdrop-blur transition-colors cursor-pointer"
+              title="Export results to CSV"
+            >
+              <Download className="h-3.5 w-3.5 text-[#67B98B]" />
+              <span>Export CSV</span>
+            </button>
+            <div className="inline-flex items-center rounded-full border border-[#262626] bg-[#111111]/90 p-0.5 text-[11px] backdrop-blur">
+              <button
+                type="button"
+                onClick={() => setRightView('schema')}
+                className={cn(
+                  'rounded-full px-3 py-1 font-medium transition-colors cursor-pointer',
+                  rightView === 'schema'
+                    ? 'bg-[#262626] text-[#FFFFFF]'
+                    : 'text-[#A1A1AA] hover:text-[#FFFFFF]'
+                )}
+              >
+                Schema
+              </button>
+              <button
+                type="button"
+                onClick={() => setRightView('data')}
+                className={cn(
+                  'rounded-full px-3 py-1 font-medium transition-colors cursor-pointer',
+                  rightView === 'data'
+                    ? 'bg-[#23784F]/25 text-[#67B98B]'
+                    : 'text-[#A1A1AA] hover:text-[#FFFFFF]'
+                )}
+              >
+                Data ({latestResultMsg.results?.rowCount ?? 0})
+              </button>
+            </div>
+          </div>
+        )}
+
+        {rightView === 'data' && latestResultMsg?.results ? (
+          <div className="flex h-full flex-col overflow-hidden p-5 pt-14">
+            {latestResultMsg.sql && (
+              <div className="mb-3 rounded-xl border border-[#262626] bg-[#0A0A0A] px-3.5 py-2 font-mono text-xs text-[#A1A1AA] overflow-x-auto">
+                {latestResultMsg.sql}
+              </div>
+            )}
+            <div className="flex-1 overflow-auto rounded-xl border border-[#262626] bg-[#0A0A0A]">
+              <table className="w-full border-collapse text-left text-xs">
+                <thead className="sticky top-0 bg-[#111111] text-[#A1A1AA]">
+                  <tr>
+                    {latestResultMsg.results.columns.map((col) => (
+                      <th
+                        key={col.name}
+                        className="border-b border-[#262626] px-3.5 py-2.5 font-medium whitespace-nowrap"
+                      >
+                        {col.name}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#1A1A1A] text-[#E4E4E7]">
+                  {latestResultMsg.results.rows.map((row, idx) => (
+                    <tr key={idx} className="hover:bg-[#111111]/70">
+                      {latestResultMsg.results!.columns.map((col) => {
+                        const val = row[col.name];
+                        return (
+                          <td key={col.name} className="px-3.5 py-2 whitespace-nowrap max-w-[280px] truncate">
+                            {val === null || val === undefined ? (
+                              <span className="text-[#52525B]">NULL</span>
+                            ) : typeof val === 'object' ? (
+                              JSON.stringify(val)
+                            ) : (
+                              String(val)
+                            )}
+                          </td>
+                        );
+                      })}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        ) : (
+          <SchemaVisualizer
+            tables={activeSchemaTables}
+            databaseName={activeDatabase?.name}
+          />
+        )}
       </section>
 
       <ConfirmationDialog

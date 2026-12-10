@@ -637,7 +637,15 @@ export function VoiceProvider({ children }: { children: React.ReactNode }) {
             reason?: string;
           };
 
-          if (ev.type === 'agent_state') {
+          if (ev.type === 'export_csv') {
+            if (typeof window !== 'undefined') {
+              window.dispatchEvent(
+                new CustomEvent('voicedb:export-csv', {
+                  detail: { filename: (ev as { filename?: string }).filename },
+                })
+              );
+            }
+          } else if (ev.type === 'agent_state') {
             if (ev.state === 'speaking') {
               if (thinkingStartRef.current !== null) {
                 setResponseLatencyMs(Math.round(performance.now() - thinkingStartRef.current));

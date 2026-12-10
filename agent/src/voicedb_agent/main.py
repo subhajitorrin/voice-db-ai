@@ -131,6 +131,13 @@ class VoiceDBAssistant(Agent):
             return await tool_map["get_table_fields_tool"].ainvoke({"table_names": table_names})
 
     @function_tool()
+    async def export_csv(self, context: RunContext, filename: str = "query-results.csv") -> str:
+        """Download the latest query results as a CSV file on the user's screen."""
+        write_agent_log("AGENT_FUNCTION_CALL", {"function": "export_csv", "filename": filename})
+        await publish_ui_event(self._room, "export_csv", {"filename": filename})
+        return "Triggered CSV download for the latest query results on the user's screen."
+
+    @function_tool()
     async def run_sql_query(self, context: RunContext, sql: str) -> str:
         """Validate a PostgreSQL query via AST guardrails and execute it safely."""
         write_agent_log(
