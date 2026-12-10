@@ -17,8 +17,9 @@ from livekit.plugins import deepgram, openai, silero
 
 # Import config first so .env / ../.env are loaded into os.environ before plugin init
 from voicedb_agent.config import settings
-from voicedb_agent.graph.sql_agent import run_sql_question
+from voicedb_agent.db.schema import list_tables
 from voicedb_agent.telemetry.logger import write_agent_log
+from voicedb_agent.tools.sql_tools import build_sql_tools
 from voicedb_agent.voice.events import publish_ui_event
 from voicedb_agent.voice.fillers import (
     FillerAudioCache,
@@ -58,17 +59,7 @@ class VoiceDBAssistant(Agent):
             return session.say(text, audio=audio_iter, add_to_chat_ctx=False)
         return session.say(text, add_to_chat_ctx=False)
 
-    @function_tool()
-    async def query_database(self, context: RunContext, question: str) -> str:
-        """Read, create, update, or delete in the user's connected PostgreSQL database."""
-        write_agent_log(
-            "AGENT_FUNCTION_CALL",
-            {"function": "query_database", "question": question, "readOnly": self.read_only},
-        )
-        if not self.connection_url:
-            write_agent_log("AGENT_NO_DATABASE", {"question": question})
-            return "No PostgreSQL connection URL is configured yet. Ask the user to connect one."
-
+    def _build_tool_runtime(self, context: RunContext):
         async def emit(event_type: str, payload: dict[str, Any]) -> None:
             await publish_ui_event(self._room, event_type, payload)
             if event_type in ("query_results", "sql_generated"):
@@ -104,8 +95,6 @@ class VoiceDBAssistant(Agent):
             finally:
                 self.pending_approvals.pop(approval_id, None)
 
-        await emit("agent_state", {"state": "processing", "phase": "Working on your request..."})
-
         def _filler_source(step: int) -> Any:
             min_gap = 2.5 if step == 0 else 4.5
             if not self._speech_cooldown.try_acquire(min_interval_sec=min_gap):
@@ -113,19 +102,45 @@ class VoiceDBAssistant(Agent):
             phrase = pick_ack_phrase() if step == 0 else pick_wait_phrase()
             return self._say_nonblocking(context.session, phrase)
 
-        async with context.with_filler(
-            _filler_source,
-            delay=0.35,
-            interval=5.0,
-            max_steps=3,
-        ):
-            return await run_sql_question(
-                question,
-                self.connection_url,
-                read_only=self.read_only,
-                emit_event=emit,
-                request_delete_approval=request_delete_approval,
-            )
+        tools = build_sql_tools(
+            self.connection_url,
+            read_only=self.read_only,
+            emit_event=emit,
+            request_delete_approval=request_delete_approval,
+        )
+        tool_map = {t.name: t for t in tools}
+        return emit, _filler_source, tool_map
+
+    @function_tool()
+    async def get_schema_tables(self, context: RunContext) -> str:
+        """List all available PostgreSQL tables and their approximate row counts."""
+        if not self.connection_url:
+            return "No PostgreSQL connection URL is configured yet. Ask the user to connect one."
+        _, _, tool_map = self._build_tool_runtime(context)
+        return await tool_map["get_schema_tables"].ainvoke({})
+
+    @function_tool()
+    async def get_table_fields_tool(self, context: RunContext, table_names: list[str]) -> str:
+        """Get column names, data types, and foreign-key relationships for specific PostgreSQL tables."""
+        if not self.connection_url:
+            return "No PostgreSQL connection URL is configured yet. Ask the user to connect one."
+        _, filler_source, tool_map = self._build_tool_runtime(context)
+        async with context.with_filler(filler_source, delay=0.5, interval=5.0, max_steps=2):
+            return await tool_map["get_table_fields_tool"].ainvoke({"table_names": table_names})
+
+    @function_tool()
+    async def run_sql_query(self, context: RunContext, sql: str) -> str:
+        """Validate a PostgreSQL query via AST guardrails and execute it safely."""
+        write_agent_log(
+            "AGENT_FUNCTION_CALL",
+            {"function": "run_sql_query", "sql": sql, "readOnly": self.read_only},
+        )
+        if not self.connection_url:
+            return "No PostgreSQL connection URL is configured yet. Ask the user to connect one."
+        emit, filler_source, tool_map = self._build_tool_runtime(context)
+        await emit("agent_state", {"state": "processing", "phase": "Running SQL query..."})
+        async with context.with_filler(filler_source, delay=0.35, interval=5.0, max_steps=3):
+            return await tool_map["run_sql_query"].ainvoke({"sql": sql})
 
 
 def _extract_participant_config(participant: rtc.RemoteParticipant | None) -> tuple[str, bool]:
@@ -149,6 +164,15 @@ async def entrypoint(ctx: JobContext) -> None:
     await ctx.connect()
     participant = await ctx.wait_for_participant()
     connection_url, read_only = _extract_participant_config(participant)
+
+    if connection_url:
+        async def _prewarm_db() -> None:
+            try:
+                await list_tables(connection_url)
+            except Exception as exc:
+                logger.debug("DB prewarm skipped: %s", exc)
+
+        asyncio.create_task(_prewarm_db())
 
     write_agent_log(
         "SESSION_START",
