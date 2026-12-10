@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Mic, Plus, Send, Volume2, VolumeX } from 'lucide-react';
+import { Mic, Plus, Send, Sparkles, Volume2, VolumeX } from 'lucide-react';
 import { useApp } from '@/context/app-context';
 import { generateAssistantReply } from '@/services/ai-service';
 import { executeSimulatedSql } from '@/services/database-service';
@@ -41,7 +41,6 @@ export default function VoiceAssistantPage() {
   } = useApp();
 
   const [activeConvId, setActiveConvId] = useState<string>(conversations[0]?.id ?? '');
-  const [composerMode, setComposerMode] = useState<'voice' | 'text'>('voice');
   const [textInput, setTextInput] = useState('');
 
   const [orbState, setOrbState] = useState<VoiceOrbState>('idle');
@@ -64,7 +63,7 @@ export default function VoiceAssistantPage() {
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [activeConversation?.messages.length, orbState]);
+  }, [activeConversation?.messages.length]);
 
   const speakText = useCallback(
     (text: string) => {
@@ -238,7 +237,7 @@ export default function VoiceAssistantPage() {
         {
           id: createId('welcome'),
           role: 'assistant',
-          content: `Connected to ${activeDatabase.name}. Ask anything via voice or text.`,
+          content: `Connected to ${activeDatabase.name}. Speak using the Voice Agent on the left or type below.`,
           timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
           sqlStatus: 'none',
         },
@@ -280,102 +279,137 @@ export default function VoiceAssistantPage() {
   const handleExportMessage = (msg: AssistantMessage) => {
     if (!msg.results) return;
     const filename = `voicedb_export_${new Date().toISOString().slice(0, 10)}.csv`;
-    downloadBlob(rowsToCSV(msg.results.columns, msg.results.rows), filename, 'text/csv;charset=utf-8;');
+    downloadBlob(
+      rowsToCSV(msg.results.columns, msg.results.rows),
+      filename,
+      'text/csv;charset=utf-8;'
+    );
     pushToast({ title: `Downloaded ${filename}`, variant: 'success' });
   };
 
   return (
-    <div className="flex h-[calc(100vh-3.5rem)] flex-col bg-[#090B10]">
-      {/* Compact Session Controls */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#242C3A] bg-[#0D1017]/60 px-4 py-2 sm:px-6">
-        <div className="flex items-center gap-2">
-          <select
-            aria-label="Select conversation"
-            value={activeConversation?.id}
-            onChange={(e) => setActiveConvId(e.target.value)}
-            className="rounded-md border border-[#242C3A] bg-[#121722] px-2.5 py-1 text-xs text-[#F5F7FA] focus:outline-none"
-          >
-            {conversations.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.title}
-              </option>
-            ))}
-          </select>
-          <button
-            type="button"
-            onClick={handleNewChat}
-            className="inline-flex items-center gap-1 rounded-md border border-[#242C3A] bg-[#121722] px-2.5 py-1 text-xs text-[#F5F7FA] hover:border-[#344054]"
-          >
-            <Plus className="h-3.5 w-3.5 text-[#8B7CFF]" />
-            New
-          </button>
-        </div>
-
-        <button
-          type="button"
-          onClick={() => setAudioOutputEnabled((v) => !v)}
-          className="inline-flex items-center gap-1.5 rounded-md border border-[#242C3A] bg-[#121722] px-2.5 py-1 text-xs text-[#929BAB] hover:text-[#F5F7FA]"
-        >
-          {audioOutputEnabled ? (
-            <Volume2 className="h-3.5 w-3.5 text-[#32C48D]" />
-          ) : (
-            <VolumeX className="h-3.5 w-3.5" />
-          )}
-          {audioOutputEnabled ? 'Voice On' : 'Muted'}
-        </button>
-      </div>
-
-      {/* Main Scrollable Stage */}
-      <div className="flex-1 overflow-y-auto px-4 py-5 sm:px-6">
-        <div className="mx-auto max-w-3xl space-y-5">
-          {composerMode === 'voice' && (
-            <VoiceOrb
-              state={orbState}
-              durationSec={durationSec}
-              liveTranscript={liveTranscript}
-              processingPhase={processingPhase}
-              isPaused={isPaused}
-              onStartListening={handleStartListening}
-              onStopListening={handleStopListening}
-              onTogglePauseSpeaking={() => {
-                if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-                  if (isPaused) window.speechSynthesis.resume();
-                  else window.speechSynthesis.pause();
-                }
-                setIsPaused((p) => !p);
-              }}
-              onStopSpeaking={() => {
-                if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-                  window.speechSynthesis.cancel();
-                }
-                setIsPaused(false);
-                setOrbState('idle');
-              }}
-              onInterrupt={() => {
-                if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-                  window.speechSynthesis.cancel();
-                }
-                setIsPaused(false);
-                setOrbState('interrupted');
-              }}
-              onRetry={() => setOrbState('idle')}
-            />
-          )}
-
-          <div className="flex flex-wrap items-center gap-2">
-            {SUGGESTED_PROMPTS.map((prompt) => (
-              <button
-                key={prompt}
-                type="button"
-                onClick={() => submitPrompt(prompt, composerMode)}
-                className="rounded-full border border-[#242C3A] bg-[#121722] px-3 py-1 text-xs text-[#929BAB] hover:border-[#8B7CFF]/50 hover:text-[#F5F7FA] transition-colors"
+    <div className="flex flex-col lg:flex-row lg:h-[calc(100vh-3.5rem)] lg:overflow-hidden bg-[#090B10]">
+      {/* LEFT PANEL: Fixed Voice Agent (Never scrolls out of view on desktop) */}
+      <section className="flex shrink-0 flex-col justify-between border-b lg:border-b-0 lg:border-r border-[#242C3A] bg-[#0D1017]/80 p-4 lg:w-[360px] xl:w-[390px] lg:p-5 lg:overflow-y-auto">
+        <div className="space-y-4">
+          {/* Voice Panel Top Controls */}
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <select
+                aria-label="Select conversation"
+                value={activeConversation?.id}
+                onChange={(e) => setActiveConvId(e.target.value)}
+                className="max-w-[175px] truncate rounded-lg border border-[#242C3A] bg-[#121722] px-2.5 py-1.5 text-xs text-[#F5F7FA] focus:outline-none"
               >
-                {prompt}
+                {conversations.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.title}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                onClick={handleNewChat}
+                className="inline-flex items-center gap-1 rounded-lg border border-[#242C3A] bg-[#121722] px-2.5 py-1.5 text-xs font-medium text-[#F5F7FA] hover:border-[#344054]"
+                title="New session"
+              >
+                <Plus className="h-3.5 w-3.5 text-[#8B7CFF]" />
+                New
               </button>
-            ))}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setAudioOutputEnabled((v) => !v)}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#242C3A] bg-[#121722] px-2.5 py-1.5 text-xs text-[#929BAB] hover:text-[#F5F7FA]"
+              title="Toggle voice output"
+            >
+              {audioOutputEnabled ? (
+                <Volume2 className="h-3.5 w-3.5 text-[#32C48D]" />
+              ) : (
+                <VolumeX className="h-3.5 w-3.5" />
+              )}
+              <span className="hidden sm:inline">{audioOutputEnabled ? 'On' : 'Muted'}</span>
+            </button>
           </div>
 
-          <div className="space-y-4">
+          {/* Fixed Circular Voice Orb */}
+          <VoiceOrb
+            state={orbState}
+            durationSec={durationSec}
+            liveTranscript={liveTranscript}
+            processingPhase={processingPhase}
+            isPaused={isPaused}
+            onStartListening={handleStartListening}
+            onStopListening={handleStopListening}
+            onTogglePauseSpeaking={() => {
+              if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+                if (isPaused) window.speechSynthesis.resume();
+                else window.speechSynthesis.pause();
+              }
+              setIsPaused((p) => !p);
+            }}
+            onStopSpeaking={() => {
+              if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+                window.speechSynthesis.cancel();
+              }
+              setIsPaused(false);
+              setOrbState('idle');
+            }}
+            onInterrupt={() => {
+              if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+                window.speechSynthesis.cancel();
+              }
+              setIsPaused(false);
+              setOrbState('interrupted');
+            }}
+            onRetry={() => setOrbState('idle')}
+          />
+
+          {/* Quick Suggested Prompts */}
+          <div className="space-y-2 pt-1">
+            <p className="text-[11px] font-medium uppercase tracking-wider text-[#6E788B]">
+              Quick Prompts
+            </p>
+            <div className="flex flex-col gap-1.5">
+              {SUGGESTED_PROMPTS.map((prompt) => (
+                <button
+                  key={prompt}
+                  type="button"
+                  onClick={() => submitPrompt(prompt, 'voice')}
+                  className="rounded-lg border border-[#242C3A] bg-[#121722]/80 px-3 py-2 text-left text-xs text-[#929BAB] hover:border-[#8B7CFF]/50 hover:text-[#F5F7FA] transition-colors"
+                >
+                  {prompt}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        <div className="mt-4 flex items-center justify-between border-t border-[#242C3A] pt-3 text-[11px] text-[#6E788B]">
+          <span>{voiceSettings.mockMode ? 'Mock Voice Engine' : 'Browser Speech API'}</span>
+          <span className="font-mono text-[#929BAB]">{activeDatabase.database}</span>
+        </div>
+      </section>
+
+      {/* RIGHT PANEL: Scrollable Visual Results & Text Conversation + Pinned Bottom Input */}
+      <section className="flex min-w-0 flex-1 flex-col bg-[#090B10] lg:overflow-hidden">
+        {/* Right Header Strip */}
+        <div className="flex items-center justify-between border-b border-[#242C3A] bg-[#090B10] px-4 py-2.5 sm:px-6 shrink-0">
+          <div className="flex items-center gap-2 min-w-0">
+            <Sparkles className="h-3.5 w-3.5 shrink-0 text-[#8B7CFF]" />
+            <span className="truncate text-xs font-medium text-[#F5F7FA]">
+              {activeConversation?.title ?? 'Conversation'}
+            </span>
+          </div>
+          <span className="text-[11px] text-[#929BAB]">
+            {activeConversation?.messages.length ?? 0} messages
+          </span>
+        </div>
+
+        {/* Scrollable Messages, SQL & Results */}
+        <div className="flex-1 overflow-y-auto px-4 py-5 sm:px-6">
+          <div className="mx-auto max-w-4xl space-y-5">
             {activeConversation?.messages.map((msg) => (
               <ChatMessage
                 key={msg.id}
@@ -387,74 +421,52 @@ export default function VoiceAssistantPage() {
             <div ref={messagesEndRef} />
           </div>
         </div>
-      </div>
 
-      {/* Bottom Composer */}
-      <div className="border-t border-[#242C3A] bg-[#0D1017] px-4 py-3 sm:px-6">
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            submitPrompt(textInput, 'text');
-          }}
-          className="mx-auto flex max-w-3xl items-center gap-2 rounded-xl border border-[#242C3A] bg-[#121722] p-1.5 focus-within:border-[#8B7CFF]/60"
-        >
-          <input
-            value={textInput}
-            onChange={(e) => setTextInput(e.target.value)}
-            placeholder="Ask a question or tap the mic to speak..."
-            className="flex-1 bg-transparent px-3 py-1.5 text-sm text-[#F5F7FA] placeholder-[#6E788B] focus:outline-none"
-          />
-
-          <div className="hidden sm:flex items-center rounded-lg border border-[#242C3A] bg-[#0D1017] p-0.5 text-[11px]">
-            <button
-              type="button"
-              onClick={() => setComposerMode('voice')}
-              className={cn(
-                'rounded-md px-2.5 py-1 font-medium',
-                composerMode === 'voice' ? 'bg-[#8B7CFF]/20 text-[#8B7CFF]' : 'text-[#929BAB]'
-              )}
-            >
-              Voice
-            </button>
-            <button
-              type="button"
-              onClick={() => setComposerMode('text')}
-              className={cn(
-                'rounded-md px-2.5 py-1 font-medium',
-                composerMode === 'text' ? 'bg-[#171D29] text-[#F5F7FA]' : 'text-[#929BAB]'
-              )}
-            >
-              Text
-            </button>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => {
-              setComposerMode('voice');
-              if (orbState === 'listening') handleStopListening();
-              else handleStartListening();
+        {/* Fixed Bottom Text & Voice Composer */}
+        <div className="shrink-0 border-t border-[#242C3A] bg-[#0D1017] px-4 py-3 sm:px-6">
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              submitPrompt(textInput, 'text');
             }}
-            className={cn(
-              'flex h-9 w-9 items-center justify-center rounded-lg transition-colors',
-              orbState === 'listening'
-                ? 'bg-[#F06B75] text-white'
-                : 'bg-[#171D29] text-[#8B7CFF] hover:bg-[#8B7CFF]/20'
-            )}
-            aria-label="Toggle microphone"
+            className="mx-auto flex max-w-4xl items-center gap-2 rounded-xl border border-[#242C3A] bg-[#121722] p-1.5 focus-within:border-[#8B7CFF]/60"
           >
-            <Mic className="h-4 w-4" />
-          </button>
+            <input
+              value={textInput}
+              onChange={(e) => setTextInput(e.target.value)}
+              placeholder="Write a SQL question or tap the mic to speak..."
+              className="flex-1 bg-transparent px-3 py-1.5 text-sm text-[#F5F7FA] placeholder-[#6E788B] focus:outline-none"
+            />
 
-          <button
-            type="submit"
-            disabled={!textInput.trim()}
-            className="flex h-9 items-center gap-1.5 rounded-lg bg-[#8B7CFF] px-3.5 text-xs font-medium text-white hover:bg-[#7968F5] disabled:opacity-40"
-          >
-            <Send className="h-3.5 w-3.5" />
-          </button>
-        </form>
-      </div>
+            <button
+              type="button"
+              onClick={() => {
+                if (orbState === 'listening') handleStopListening();
+                else handleStartListening();
+              }}
+              className={cn(
+                'flex h-9 w-9 items-center justify-center rounded-lg transition-colors',
+                orbState === 'listening'
+                  ? 'bg-[#F06B75] text-white'
+                  : 'bg-[#171D29] text-[#8B7CFF] hover:bg-[#8B7CFF]/20'
+              )}
+              aria-label={orbState === 'listening' ? 'Stop listening' : 'Start voice input'}
+              title={orbState === 'listening' ? 'Stop listening' : 'Speak'}
+            >
+              <Mic className="h-4 w-4" />
+            </button>
+
+            <button
+              type="submit"
+              disabled={!textInput.trim()}
+              className="flex h-9 items-center gap-1.5 rounded-lg bg-[#8B7CFF] px-3.5 text-xs font-medium text-white hover:bg-[#7968F5] disabled:opacity-40 transition-colors"
+            >
+              <Send className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Send</span>
+            </button>
+          </form>
+        </div>
+      </section>
 
       <ConfirmationDialog
         open={Boolean(pendingMutationMsg)}

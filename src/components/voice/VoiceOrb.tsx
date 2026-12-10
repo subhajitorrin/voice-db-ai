@@ -29,6 +29,7 @@ export function VoiceOrb({
   onStopSpeaking,
   onInterrupt,
   onRetry,
+  className,
 }: {
   state: VoiceOrbState;
   durationSec: number;
@@ -41,6 +42,7 @@ export function VoiceOrb({
   onStopSpeaking: () => void;
   onInterrupt: () => void;
   onRetry: () => void;
+  className?: string;
 }) {
   const isListening = state === 'listening';
   const isProcessing = state === 'processing';
@@ -92,7 +94,12 @@ export function VoiceOrb({
   };
 
   return (
-    <div className="flex flex-col items-center justify-center rounded-2xl border border-[#242C3A] bg-[#121722]/90 px-6 py-7 text-center">
+    <div
+      className={cn(
+        'flex flex-col items-center justify-center rounded-2xl border border-[#242C3A] bg-[#121722]/90 px-5 py-6 text-center',
+        className
+      )}
+    >
       {/* Status indicator */}
       <div
         className={cn(
