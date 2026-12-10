@@ -51,7 +51,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     microphoneId: 'default',
     autoListen: false,
     allowInterruptions: true,
-    mockMode: true,
+    mockMode: false,
   });
 
   const [securitySettings, setSecuritySettings] = useState<SecuritySettings>({

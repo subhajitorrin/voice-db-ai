@@ -1,10 +1,13 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Code2, Download, Mic, ShieldCheck, Sparkles, User } from 'lucide-react';
 import type { AssistantMessage } from '@/types';
+import { formatINR } from '@/lib/utils';
 import { SQLCodeBlock } from '@/components/ui/SQLCodeBlock';
 import { QueryResultsTable } from '@/components/ui/QueryResultsTable';
+
+const MONEY_COL_HINT = /(amount|revenue|price|total|inr)/i;
 
 export function ChatMessage({
   message,
@@ -17,6 +20,30 @@ export function ChatMessage({
 }) {
   const [showSql, setShowSql] = useState(false);
 
+  const highlights = useMemo(() => {
+    if (!message.results || message.results.rows.length === 0) return null;
+    const { columns, rows } = message.results;
+    const firstRow = rows[0];
+    const labelCol = columns.find((c) => c.type === 'varchar')?.name ?? columns[0]?.name;
+    const moneyCol = columns.find((c) => MONEY_COL_HINT.test(c.name))?.name;
+    const numCol =
+      moneyCol ?? columns.find((c) => c.type === 'integer' || c.type === 'bigint')?.name;
+
+    const topLabel = labelCol ? String(firstRow[labelCol] ?? '') : '';
+    const topVal = numCol && typeof firstRow[numCol] === 'number' ? Number(firstRow[numCol]) : null;
+
+    const items: { label: string; value: string }[] = [];
+    if (topLabel) items.push({ label: 'Top Result', value: topLabel });
+    if (topVal !== null) {
+      items.push({
+        label: moneyCol ? 'Highest Amount' : 'Top Value',
+        value: moneyCol ? formatINR(topVal) : topVal.toLocaleString('en-IN'),
+      });
+    }
+    items.push({ label: 'Records Found', value: `${rows.length}` });
+    return items;
+  }, [message.results]);
+
   if (message.role === 'user') {
     return (
       <div className="flex justify-end">
@@ -25,7 +52,7 @@ export function ChatMessage({
             <p className="leading-relaxed">{message.content}</p>
             {message.inputMode === 'voice' && (
               <div className="mt-1 flex items-center justify-end gap-1 text-[10px] text-[#C7C0FF]">
-                <Mic className="h-2.5 w-2.5" /> Spoken
+                <Mic className="h-2.5 w-2.5" /> Voice
               </div>
             )}
           </div>
@@ -39,18 +66,33 @@ export function ChatMessage({
 
   return (
     <div className="flex items-start gap-3">
-      <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-[#8B7CFF]/40 bg-[#8B7CFF]/15 text-[#8B7CFF] mt-0.5">
+      <div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-[#8B7CFF]/40 bg-[#8B7CFF]/15 text-[#8B7CFF]">
         <Sparkles className="h-3.5 w-3.5" />
       </div>
 
-      <div className="min-w-0 flex-1 space-y-3.5 rounded-2xl rounded-tl-sm border border-[#242C3A] bg-[#121722] p-4 sm:p-5">
-        {/* Plain-English Answer */}
-        <div className="space-y-2">
+      <div className="min-w-0 flex-1 space-y-4 rounded-2xl rounded-tl-sm border border-[#242C3A] bg-[#121722] p-4 sm:p-5">
+        {/* Plain-English Summary */}
+        <div className="space-y-1.5">
           <p className="text-sm leading-relaxed text-[#F5F7FA]">{message.content}</p>
           {message.insightNote && (
             <p className="text-xs text-[#929BAB]">{message.insightNote}</p>
           )}
         </div>
+
+        {/* Non-Technical Key Highlights */}
+        {highlights && (
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+            {highlights.map((h) => (
+              <div
+                key={h.label}
+                className="rounded-xl border border-[#242C3A] bg-[#0D1017] px-3.5 py-2.5"
+              >
+                <p className="text-[11px] text-[#929BAB]">{h.label}</p>
+                <p className="mt-0.5 truncate text-sm font-semibold text-[#F5F7FA]">{h.value}</p>
+              </div>
+            ))}
+          </div>
+        )}
 
         {/* Mutation Safety Prompt */}
         {message.sqlStatus === 'pending_confirmation' && onConfirmMutation && (
@@ -69,15 +111,15 @@ export function ChatMessage({
           </div>
         )}
 
-        {/* Human-Friendly Data Table */}
+        {/* Clean Visual Results Table */}
         {message.results && (
           <QueryResultsTable result={message.results} compact pageSize={5} showExports={false} />
         )}
 
-        {/* Minimal Footer Actions: Download CSV & Optional Technical SQL Toggle */}
+        {/* Minimal Footer Actions */}
         {(message.results || message.sql) && (
           <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
-            <div className="flex items-center gap-2">
+            <div>
               {message.results && onExportMessage && (
                 <button
                   type="button"

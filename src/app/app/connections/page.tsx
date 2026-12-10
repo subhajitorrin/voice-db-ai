@@ -259,9 +259,9 @@ export default function ConnectionsPage() {
           <div className="flex items-center gap-3">
             <Mic className="h-4 w-4 text-[#8B7CFF]" />
             <div>
-              <p className="text-xs font-medium text-[#F5F7FA]">Mock Voice Mode</p>
+              <p className="text-xs font-medium text-[#F5F7FA]">Force Mock Voice Mode</p>
               <p className="text-[11px] text-[#929BAB]">
-                Simulate voice transcription locally when LiveKit isn&apos;t configured.
+                Use simulated voice turns instead of your live microphone.
               </p>
             </div>
           </div>

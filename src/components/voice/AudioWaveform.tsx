@@ -4,56 +4,62 @@ import React from 'react';
 import { motion } from 'framer-motion';
 import { cn } from '@/lib/utils';
 
-const BAR_HEIGHTS = [14, 24, 34, 20, 42, 28, 46, 32, 38, 22, 40, 26, 36, 18, 30, 16];
+const BASE_WEIGHTS = [0.35, 0.6, 0.85, 0.5, 1, 0.72, 0.95, 0.65, 0.88, 0.52, 0.78, 0.42];
 
 export function AudioWaveform({
   active = false,
   paused = false,
+  level = 0.65,
   color = '#8B7CFF',
-  bars = 16,
+  bars = 12,
   className,
 }: {
   active?: boolean;
   paused?: boolean;
+  level?: number;
   color?: string;
   bars?: number;
   className?: string;
 }) {
-  const slice = BAR_HEIGHTS.slice(0, bars);
+  const weights = BASE_WEIGHTS.slice(0, bars);
+  const clampedLevel = Math.max(0.18, Math.min(1, level));
 
   return (
     <div
-      className={cn('flex items-center justify-center gap-1 h-12', className)}
+      className={cn('flex h-10 items-center justify-center gap-1', className)}
       aria-hidden="true"
     >
-      {slice.map((peak, idx) => (
-        <motion.span
-          key={idx}
-          className="w-1 rounded-full"
-          style={{ backgroundColor: color }}
-          animate={
-            active && !paused
-              ? {
-                  height: [6, peak, 10, Math.max(12, peak * 0.75), 6],
-                  opacity: [0.55, 1, 0.7, 1, 0.55],
-                }
-              : {
-                  height: 6,
-                  opacity: 0.35,
-                }
-          }
-          transition={
-            active && !paused
-              ? {
-                  duration: 0.95 + (idx % 4) * 0.14,
-                  repeat: Infinity,
-                  ease: 'easeInOut',
-                  delay: idx * 0.05,
-                }
-              : { duration: 0.2 }
-          }
-        />
-      ))}
+      {weights.map((w, idx) => {
+        const targetPeak = Math.max(8, Math.round(40 * w * clampedLevel));
+        return (
+          <motion.span
+            key={idx}
+            className="w-1 rounded-full"
+            style={{ backgroundColor: color }}
+            animate={
+              active && !paused
+                ? {
+                    height: [6, targetPeak, 9, Math.max(8, Math.round(targetPeak * 0.7)), 6],
+                    opacity: [0.55, 1, 0.7, 1, 0.55],
+                  }
+                : {
+                    height: 5,
+                    opacity: 0.3,
+                  }
+            }
+            transition={
+              active && !paused
+                ? {
+                    duration: 0.75 + (idx % 4) * 0.12,
+                    repeat: Infinity,
+                    ease: 'easeInOut',
+                    delay: idx * 0.04,
+                  }
+                : { duration: 0.2 }
+            }
+          />
+        );
+      })}
     </div>
   );
 }
