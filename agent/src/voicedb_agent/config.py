@@ -30,9 +30,12 @@ class AgentSettings(BaseSettings):
     deepgram_api_key: str = Field(default="")
     deepgram_model: str = Field(default="nova-3")
 
-    cartesia_api_key: str = Field(default="")
-    cartesia_model: str = Field(default="sonic-3")
-    cartesia_voice_id: str = Field(default="f786b574-daa5-4673-aa0c-cbe3e8534c02")
+    piper_voice: str = Field(default="en_US-kristin-medium")
+    piper_models_dir: str = Field(
+        default=str(Path(__file__).resolve().parents[2] / "models" / "piper")
+    )
+    piper_num_threads: int = Field(default=2)
+    piper_length_scale: float = Field(default=0.85)
 
     database_url: str = Field(default="")
     read_only_mode: bool = Field(default=True)

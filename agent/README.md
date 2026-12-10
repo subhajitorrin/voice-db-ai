@@ -3,7 +3,7 @@
 Real-time voice AI worker for **VoiceDB AI** built with:
 - **LiveKit Agents** (WebRTC + Silero VAD + Data Channel event streaming)
 - **Deepgram** (Streaming STT)
-- **Cartesia** (Low-latency Sonic TTS)
+- **Piper TTS** (Local, CPU-optimized ONNX TTS — default `en_US-kristin-medium`)
 - **OpenAI `gpt-4o-mini`** (Conversational + SQL reasoning brain)
 - **LangChain & LangGraph** (`get_schema_tables`, `get_table_fields_tool`, `run_sql_query`)
 - **sqlglot + psycopg3** (AST-level read-only guardrails & async PostgreSQL execution)

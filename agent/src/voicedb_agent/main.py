@@ -13,13 +13,14 @@ from livekit.agents import (
     cli,
     function_tool,
 )
-from livekit.plugins import cartesia, deepgram, openai, silero
+from livekit.plugins import deepgram, openai, silero
 
 # Import config first so .env / ../.env are loaded into os.environ before plugin init
 from voicedb_agent.config import settings
 from voicedb_agent.graph.sql_agent import run_sql_question
 from voicedb_agent.telemetry.logger import write_agent_log
 from voicedb_agent.voice.events import publish_ui_event
+from voicedb_agent.voice.piper_tts import PiperTTS
 from voicedb_agent.voice.prompts import VOICE_AGENT_INSTRUCTIONS
 
 logger = logging.getLogger("voicedb.agent")
@@ -127,9 +128,11 @@ async def entrypoint(ctx: JobContext) -> None:
         vad=silero.VAD.load(),
         stt=deepgram.STT(model=settings.deepgram_model),
         llm=openai.LLM(model=settings.openai_model),
-        tts=cartesia.TTS(
-            model=settings.cartesia_model,
-            voice=settings.cartesia_voice_id,
+        tts=PiperTTS(
+            voice=settings.piper_voice,
+            models_dir=settings.piper_models_dir,
+            num_threads=settings.piper_num_threads,
+            length_scale=settings.piper_length_scale,
         ),
         allow_interruptions=True,
     )

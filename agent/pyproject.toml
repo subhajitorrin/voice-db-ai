@@ -5,13 +5,13 @@ build-backend = "hatchling.build"
 [project]
 name = "voicedb-agent"
 version = "0.1.0"
-description = "VoiceDB AI real-time LiveKit voice agent with Deepgram STT, Cartesia TTS, OpenAI gpt-4o-mini, and LangGraph PostgreSQL tools."
+description = "VoiceDB AI real-time LiveKit voice agent with Deepgram STT, local Piper TTS, OpenAI gpt-4o-mini, and LangGraph PostgreSQL tools."
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
   "livekit-agents>=1.0.0",
   "livekit-plugins-deepgram>=1.0.0",
-  "livekit-plugins-cartesia>=1.0.0",
+  "piper-tts>=1.9.0",
   "livekit-plugins-openai>=1.0.0",
   "livekit-plugins-silero>=1.0.0",
   "langchain-core>=0.3.0",
