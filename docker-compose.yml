@@ -18,6 +18,9 @@ services:
       - LIVEKIT_URL=ws://livekit:7880
       - LIVEKIT_API_KEY=devkey
       - LIVEKIT_API_SECRET=secret
+      - VOICEDB_LOG_FILE=/app/voicedb-debug.log
+    volumes:
+      - ./voicedb-debug.log:/app/voicedb-debug.log
     depends_on:
       - livekit
     restart: unless-stopped
@@ -35,6 +38,9 @@ services:
       - NEXT_PUBLIC_LIVEKIT_URL=ws://localhost:7880
       - LIVEKIT_API_KEY=devkey
       - LIVEKIT_API_SECRET=secret
+      - VOICEDB_LOG_FILE=/app/voicedb-debug.log
+    volumes:
+      - ./voicedb-debug.log:/app/voicedb-debug.log
     depends_on:
       - livekit
       - agent

@@ -1,18 +1,18 @@
 from datetime import datetime
 import json
+import os
 from pathlib import Path
 from typing import Any
 
-# Store logs in <repo-root>/logs/voicedb-session.log
+# Store logs in <repo-root>/voicedb-debug.log (or VOICEDB_LOG_FILE)
 _REPO_ROOT = Path(__file__).resolve().parents[4]
-LOG_DIR = _REPO_ROOT / "logs"
-AGENT_LOG_FILE = LOG_DIR / "voicedb-agent.log"
+AGENT_LOG_FILE = Path(os.environ.get("VOICEDB_LOG_FILE") or (_REPO_ROOT / "voicedb-debug.log"))
 
 
 def write_agent_log(event: str, data: dict[str, Any] | None = None) -> None:
-    """Append a timestamped JSON-line event to logs/voicedb-agent.log."""
+    """Append a timestamped JSON-line event to voicedb-debug.log."""
     try:
-        LOG_DIR.mkdir(parents=True, exist_ok=True)
+        AGENT_LOG_FILE.parent.mkdir(parents=True, exist_ok=True)
         ts = datetime.now().astimezone().isoformat(timespec="milliseconds")
         entry = {
             "timestamp": ts,

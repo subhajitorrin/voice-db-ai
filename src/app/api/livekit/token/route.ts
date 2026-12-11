@@ -43,15 +43,26 @@ function signLiveKitJwt(params: {
 }
 
 export async function POST(req: Request) {
-  const livekitUrl = process.env.LIVEKIT_URL?.trim();
+  const livekitUrl =
+    process.env.NEXT_PUBLIC_LIVEKIT_URL?.trim() || process.env.LIVEKIT_URL?.trim();
   const apiKey = process.env.LIVEKIT_API_KEY?.trim();
   const apiSecret = process.env.LIVEKIT_API_SECRET?.trim();
+  const deepgramKey = process.env.DEEPGRAM_API_KEY?.trim();
+  const openaiKey = process.env.OPENAI_API_KEY?.trim();
 
-  if (!livekitUrl || !apiKey || !apiSecret) {
+  const missingKeys: string[] = [];
+  if (!livekitUrl) missingKeys.push('LIVEKIT_URL');
+  if (!apiKey) missingKeys.push('LIVEKIT_API_KEY');
+  if (!apiSecret) missingKeys.push('LIVEKIT_API_SECRET');
+  if (!deepgramKey) missingKeys.push('DEEPGRAM_API_KEY');
+  if (!openaiKey) missingKeys.push('OPENAI_API_KEY');
+
+  if (missingKeys.length > 0 || !livekitUrl || !apiKey || !apiSecret) {
     return NextResponse.json(
       {
         configured: false,
-        message: 'LiveKit credentials not configured; using browser VAD mode.',
+        missingKeys,
+        message: `Missing required environment keys in root .env file: ${missingKeys.join(', ')}`,
       },
       { status: 200 }
     );

@@ -605,9 +605,19 @@ export function VoiceProvider({ children }: { children: React.ReactNode }) {
       });
       const data = (await res.json()) as {
         configured?: boolean;
+        missingKeys?: string[];
+        message?: string;
         url?: string;
         token?: string;
       };
+
+      if (data.missingKeys && data.missingKeys.length > 0) {
+        pushToast({
+          title: 'Missing keys in root .env file',
+          description: `Please add ${data.missingKeys.join(', ')} to your root .env file and restart.`,
+          variant: 'error',
+        });
+      }
 
       if (!res.ok || !data.configured || !data.url || !data.token) {
         return false;
