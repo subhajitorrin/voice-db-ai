@@ -39,6 +39,23 @@ sql-voice-ai-agent/
 
 ---
 
+## Run with Docker (Recommended — Linux, macOS, Windows)
+
+No Node.js, Python, `pnpm`, or `livekit-server` installation is required—only **Docker**.
+
+1. Create a `.env` file in the project root with your keys:
+   ```env
+   OPENAI_API_KEY=sk-...
+   DEEPGRAM_API_KEY=...
+   ```
+2. Start all services (`livekit`, `agent`, and `web`):
+   ```bash
+   docker compose up --build
+   ```
+3. Open **`http://localhost:3000/app`**.
+
+---
+
 ## Run Locally (3 Terminals)
 
 ### Terminal 1 — LiveKit Server
