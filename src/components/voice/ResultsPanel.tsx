@@ -37,18 +37,61 @@ interface ResultsPanelProps {
 
 function AssistantMessageCard({
   msg,
+  activeDatabase,
   onExportMessage,
 }: {
   msg: AssistantMessage;
+  activeDatabase: DatabaseConnection | null;
   onExportMessage: (msg: AssistantMessage) => void;
 }) {
   const [activeTab, setActiveTab] = useState<'results' | 'summary' | 'sql'>('results');
   const [copied, setCopied] = useState(false);
+  const [page, setPage] = useState(1);
+  const [pagedRows, setPagedRows] = useState<Record<string, unknown>[] | null>(null);
+  const [totalPages, setTotalPages] = useState<number | null>(null);
+  const [isLoadingPage, setIsLoadingPage] = useState(false);
+  const [pageError, setPageError] = useState<string | null>(null);
 
   const rowCount = msg.results?.rowCount ?? 0;
   const cols = msg.results?.columns ?? [];
-  const rows = msg.results?.rows ?? [];
+  const initialRows = msg.results?.rows ?? [];
+  const rows = pagedRows ?? initialRows;
   const hasStructuredData = Boolean(msg.results || msg.sql);
+  const isSelectSql = Boolean(msg.sql && /^\s*(SELECT|WITH)\b/i.test(msg.sql));
+  const canPaginate = isSelectSql && (Boolean(msg.results?.truncated) || rowCount > initialRows.length);
+  const pageSize = 50;
+  const computedTotalPages = totalPages ?? Math.max(1, Math.ceil(rowCount / pageSize));
+
+  const loadPage = async (targetPage: number) => {
+    if (!msg.sql || targetPage < 1 || targetPage > computedTotalPages) return;
+    setIsLoadingPage(true);
+    setPageError(null);
+    try {
+      const res = await fetch('/api/db/query-page', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          connectionUrl: activeDatabase?.connectionUrl,
+          useEnvDefault: !activeDatabase?.connectionUrl,
+          sslMode: activeDatabase?.sslMode,
+          sql: msg.sql,
+          page: targetPage,
+          pageSize,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || 'Failed to load page');
+      }
+      setPagedRows(data.rows ?? []);
+      setPage(data.page ?? targetPage);
+      setTotalPages(data.totalPages ?? computedTotalPages);
+    } catch (err) {
+      setPageError(err instanceof Error ? err.message : 'Failed to load page');
+    } finally {
+      setIsLoadingPage(false);
+    }
+  };
 
   const handleCopy = async () => {
     const textToCopy =
@@ -193,6 +236,35 @@ function AssistantMessageCard({
                     </p>
                   )}
 
+                  {canPaginate && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#222222] bg-[#121212] px-3.5 py-2 text-xs text-[#A1A1AA]">
+                      <span>
+                        {pagedRows
+                          ? `Page ${page} of ${computedTotalPages} (${rowCount.toLocaleString()} total rows)`
+                          : `Showing ${initialRows.length} of ${rowCount.toLocaleString()} rows`}
+                      </span>
+                      {pageError && <span className="text-red-400">{pageError}</span>}
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          disabled={isLoadingPage || (pagedRows ? page <= 1 : true)}
+                          onClick={() => loadPage(page - 1)}
+                          className="rounded-lg border border-[#2A2A2A] bg-[#171717] px-2.5 py-1 text-xs text-[#E4E4E7] hover:bg-[#222222] disabled:opacity-40"
+                        >
+                          Prev
+                        </button>
+                        <button
+                          type="button"
+                          disabled={isLoadingPage || (pagedRows ? page >= computedTotalPages : false)}
+                          onClick={() => loadPage(pagedRows ? page + 1 : 1)}
+                          className="rounded-lg border border-[#2A2A2A] bg-[#171717] px-2.5 py-1 text-xs text-[#E4E4E7] hover:bg-[#222222] disabled:opacity-40"
+                        >
+                          {isLoadingPage ? 'Loading...' : pagedRows ? 'Next' : 'Paginate All'}
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
                   {msg.content && (
                     <div className="flex items-start gap-2.5 rounded-xl border border-[#222222] bg-[#121212] px-3.5 py-2.5">
                       <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#67B98B]" />
@@ -312,6 +384,7 @@ export function ResultsPanel({
           <AssistantMessageCard
             key={msg.id}
             msg={msg}
+            activeDatabase={activeDatabase}
             onExportMessage={onExportMessage}
           />
         )

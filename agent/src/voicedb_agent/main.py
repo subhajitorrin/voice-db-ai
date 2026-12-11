@@ -138,18 +138,18 @@ class VoiceDBAssistant(Agent):
         return "Triggered CSV download for the latest query results on the user's screen."
 
     @function_tool()
-    async def run_sql_query(self, context: RunContext, sql: str) -> str:
-        """Validate a PostgreSQL query via AST guardrails and execute it safely."""
+    async def run_sql_query(self, context: RunContext, sql: str, fetch_all: bool = False) -> str:
+        """Validate a PostgreSQL query via AST guardrails and execute it safely. Set fetch_all=True only when the user explicitly asks to display all rows."""
         write_agent_log(
             "AGENT_FUNCTION_CALL",
-            {"function": "run_sql_query", "sql": sql, "readOnly": self.read_only},
+            {"function": "run_sql_query", "sql": sql, "readOnly": self.read_only, "fetchAll": fetch_all},
         )
         if not self.connection_url:
             return "No PostgreSQL connection URL is configured yet. Ask the user to connect one."
         emit, filler_source, tool_map = self._build_tool_runtime(context)
         await emit("agent_state", {"state": "processing", "phase": "Running SQL query..."})
         async with context.with_filler(filler_source, delay=0.35, interval=5.0, max_steps=3):
-            return await tool_map["run_sql_query"].ainvoke({"sql": sql})
+            return await tool_map["run_sql_query"].ainvoke({"sql": sql, "fetch_all": fetch_all})
 
 
 def _extract_participant_config(participant: rtc.RemoteParticipant | None) -> tuple[str, bool]:

@@ -7,6 +7,7 @@ import {
   LockOpen,
   Mic,
   MicOff,
+  RefreshCw,
   RotateCcw,
   Send,
   Volume2,
@@ -31,6 +32,8 @@ export default function VoiceAssistantPage() {
   const {
     activeDatabase,
     activeSchemaTables,
+    schemaLoading,
+    refreshActiveSchema,
     conversations,
     setConversations,
     securitySettings,
@@ -148,9 +151,46 @@ export default function VoiceAssistantPage() {
     return () => window.removeEventListener('voicedb:export-csv', onExportCsv);
   }, [latestResultMsg]);
 
-  const handleExportMessage = (msg: AssistantMessage) => {
+  const handleExportMessage = async (msg: AssistantMessage) => {
     if (!msg.results) return;
     const filename = `voicedb_results_${new Date().toISOString().slice(0, 10)}.csv`;
+    const isSelect = Boolean(msg.sql && /^\s*(SELECT|WITH)\b/i.test(msg.sql));
+    const needsFullExport =
+      isSelect && (msg.results.truncated || msg.results.rowCount > msg.results.rows.length);
+
+    if (needsFullExport && msg.sql) {
+      try {
+        pushToast({ title: 'Streaming full CSV export...', variant: 'info' });
+        const res = await fetch('/api/db/export-csv', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            connectionUrl: activeDatabase?.connectionUrl,
+            useEnvDefault: !activeDatabase?.connectionUrl,
+            sslMode: activeDatabase?.sslMode,
+            sql: msg.sql,
+            filename,
+          }),
+        });
+        if (!res.ok) {
+          throw new Error('Failed to stream CSV export');
+        }
+        const blob = await res.blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+        pushToast({ title: `Downloaded ${filename}`, variant: 'success' });
+        return;
+      } catch {
+        pushToast({ title: 'Full export failed; downloading preview rows', variant: 'warning' });
+      }
+    }
+
     downloadBlob(
       rowsToCSV(msg.results.columns, msg.results.rows),
       filename,
@@ -273,29 +313,39 @@ export default function VoiceAssistantPage() {
 
       {/* RIGHT PANEL: Schema Visualizer & Query Data View */}
       <section className="relative hidden lg:flex flex-1 flex-col bg-[#000000] overflow-hidden">
-        {activeResults && (
-          <div className="absolute right-4 top-4 z-20 flex items-center gap-2">
-            {rightView === 'data' && (
-              <button
-                type="button"
-                onClick={() =>
-                  handleExportMessage(
-                    latestResultMsg ?? {
-                      id: 'live-export',
-                      role: 'assistant',
-                      content: '',
-                      results: activeResults,
-                      timestamp: new Date().toISOString(),
-                    }
-                  )
-                }
-                className="inline-flex items-center gap-1.5 rounded-full border border-[#262626] bg-[#111111]/90 px-3 py-1.5 text-[11px] font-medium text-[#E4E4E7] hover:bg-[#171717] hover:text-[#FFFFFF] backdrop-blur transition-colors cursor-pointer"
-                title="Export results to CSV"
-              >
-                <Download className="h-3.5 w-3.5 text-[#67B98B]" />
-                <span>Export CSV</span>
-              </button>
-            )}
+        <div className="absolute right-4 top-4 z-20 flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => refreshActiveSchema()}
+            disabled={schemaLoading}
+            className="inline-flex items-center gap-1.5 rounded-full border border-[#262626] bg-[#111111]/90 px-3 py-1.5 text-[11px] font-medium text-[#E4E4E7] hover:bg-[#171717] hover:text-[#FFFFFF] backdrop-blur transition-colors cursor-pointer disabled:opacity-50"
+            title="Refresh live schema & row counts"
+          >
+            <RefreshCw className={cn('h-3.5 w-3.5 text-[#67B98B]', schemaLoading && 'animate-spin')} />
+            <span>Refresh</span>
+          </button>
+          {activeResults && rightView === 'data' && (
+            <button
+              type="button"
+              onClick={() =>
+                handleExportMessage(
+                  latestResultMsg ?? {
+                    id: 'live-export',
+                    role: 'assistant',
+                    content: '',
+                    results: activeResults,
+                    timestamp: new Date().toISOString(),
+                  }
+                )
+              }
+              className="inline-flex items-center gap-1.5 rounded-full border border-[#262626] bg-[#111111]/90 px-3 py-1.5 text-[11px] font-medium text-[#E4E4E7] hover:bg-[#171717] hover:text-[#FFFFFF] backdrop-blur transition-colors cursor-pointer"
+              title="Export results to CSV"
+            >
+              <Download className="h-3.5 w-3.5 text-[#67B98B]" />
+              <span>Export CSV</span>
+            </button>
+          )}
+          {activeResults && (
             <div className="inline-flex items-center rounded-full border border-[#262626] bg-[#111111]/90 p-0.5 text-[11px] backdrop-blur">
               <button
                 type="button"
@@ -322,8 +372,8 @@ export default function VoiceAssistantPage() {
                 Data ({activeResults.rowCount ?? activeResults.rows.length})
               </button>
             </div>
-          </div>
-        )}
+          )}
+        </div>
 
         {rightView === 'data' && activeResults ? (
           (() => {

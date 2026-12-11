@@ -59,6 +59,7 @@ def validate_sql_ast(
     *,
     read_only: bool = True,
     default_limit: int = 50,
+    inject_default_limit: bool = True,
 ) -> SqlValidationResult:
     """Parse PostgreSQL SQL into an AST and enforce read-only / delete-approval guardrails."""
     cleaned = sql.strip().rstrip(";")
@@ -107,8 +108,8 @@ def validate_sql_ast(
             reason="Blocked because Read-Only Mode is ON. Turn off Read-Only in the Voice Assistant to create, update, or delete.",
         )
 
-    # Enforce safe LIMIT on non-aggregate top-level SELECT queries
-    if isinstance(stmt, exp.Select) and stmt.args.get("limit") is None:
+    # Enforce safe LIMIT on non-aggregate top-level SELECT queries unless fetch_all is requested
+    if inject_default_limit and isinstance(stmt, exp.Select) and stmt.args.get("limit") is None:
         has_agg = any(isinstance(n, exp.AggFunc) for n in stmt.walk())
         if not has_agg:
             stmt = stmt.limit(default_limit)

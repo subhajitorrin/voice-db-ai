@@ -67,14 +67,15 @@ def build_sql_tools(
             return json.dumps({"ok": False, "error": str(exc)})
 
     @tool
-    async def run_sql_query(sql: str) -> str:
-        """Validate a PostgreSQL query via AST guardrails and execute it safely."""
-        write_agent_log("TOOL_CALL_START", {"tool": "run_sql_query", "rawSql": sql})
+    async def run_sql_query(sql: str, fetch_all: bool = False) -> str:
+        """Validate a PostgreSQL query via AST guardrails and execute it safely. Set fetch_all=True only when the user explicitly asks to display all rows."""
+        write_agent_log("TOOL_CALL_START", {"tool": "run_sql_query", "rawSql": sql, "fetchAll": fetch_all})
 
         validation = validate_sql_ast(
             sql,
             read_only=read_only,
             default_limit=settings.max_rows,
+            inject_default_limit=not fetch_all,
         )
         write_agent_log(
             "SQL_VALIDATION",
