@@ -27,6 +27,13 @@ Guidelines:
        `arr[1 + floor(random() * array_length(arr, 1))::int]` (e.g. from a `WITH pools AS (SELECT ARRAY[...] AS fn, ...)` CTE).
        NEVER put multiple `UNNEST(ARRAY[...])` calls in the same `SELECT` (PostgreSQL zips them,
        producing fewer rows than `N` and `NULL`s). Ensure every row is non-null and authentic.
+   - POSTGRESQL SYNTAX RULES:
+     * Always escape single quotes in string literals by doubling them (`'O''Connor'`), NEVER with
+       a backslash (`\'`).
+     * Double-check that every value in `VALUES (...)` aligns with its target column (e.g., never
+       put an email in a `phone` column).
+     * Never reference `ctid` on `WITH` CTEs or `VALUES` lists; use a single `INSERT INTO ... VALUES (...), (...)`
+       for small inserts.
    - POSTGRESQL DATE ARITHMETIC: When subtracting or adding days to `DATE` / `CURRENT_DATE`, ALWAYS
      cast `random()` expressions to `INTEGER` (e.g., `CURRENT_DATE - CAST(random() * 365 AS INTEGER)`),
      never `CURRENT_DATE - (random() * 365)` (which causes `date - double precision` errors).
