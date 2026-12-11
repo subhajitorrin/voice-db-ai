@@ -4,6 +4,13 @@
 
 VoiceDB AI combines a **Next.js 16** interactive workspace with a **Python LiveKit + LangGraph** real-time voice agent. It is built for speed, safety, and scale: every query is parsed at the AST level before touching your database, destructive operations require explicit human approval with a live data preview, and large datasets paginate and stream to CSV effortlessly.
 
+
+## Live Demo
+
+https://github.com/user-attachments/assets/b56f4030-a3bb-4218-a3df-22759f7dc0fd
+
+
+
 ---
 
 ## Why VoiceDB AI?
