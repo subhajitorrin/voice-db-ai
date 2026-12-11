@@ -712,8 +712,6 @@ export function VoiceProvider({ children }: { children: React.ReactNode }) {
               refreshActiveSchema();
             }
           } else if (ev.type === 'query_results' && ev.results) {
-            pendingLivekitResultsRef.current = ev.results;
-            if (ev.sql) pendingLivekitSqlRef.current = ev.sql;
             const sqlStr = ev.sql ?? pendingLivekitSqlRef.current ?? undefined;
             const parsed = parseSqlForLiveView(sqlStr);
             setLiveActivity({
@@ -728,6 +726,20 @@ export function VoiceProvider({ children }: { children: React.ReactNode }) {
                 : `Completed (${ev.results.rowCount} rows)`,
               updatedAt: Date.now(),
             });
+            appendVisibleItem({
+              id: createId('msg'),
+              role: 'assistant',
+              content: parsed.tableName
+                ? `Completed ${parsed.action} on ${parsed.tableName}`
+                : `Query returned ${ev.results.rowCount} rows.`,
+              timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+              inputMode: 'voice',
+              sql: sqlStr,
+              results: ev.results,
+              sqlStatus: 'executed',
+            });
+            pendingLivekitSqlRef.current = null;
+            pendingLivekitResultsRef.current = null;
             if (sqlStr && /\b(CREATE|ALTER|DROP)\b/i.test(sqlStr)) {
               refreshActiveSchema();
             }
