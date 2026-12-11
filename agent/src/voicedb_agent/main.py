@@ -5,6 +5,7 @@ from typing import Any
 
 from livekit import rtc
 from livekit.agents import (
+    APIConnectOptions,
     Agent,
     AgentSession,
     JobContext,
@@ -13,6 +14,7 @@ from livekit.agents import (
     cli,
     function_tool,
 )
+from livekit.agents.voice.agent_session import SessionConnectOptions
 from livekit.plugins import deepgram, openai, silero
 
 # Import config first so .env / ../.env are loaded into os.environ before plugin init
@@ -57,8 +59,8 @@ class VoiceDBAssistant(Agent):
         """Speak a short natural update without adding it to chat history."""
         audio_iter = self._filler_cache.get_audio_iter(text) if self._filler_cache else None
         if audio_iter is not None:
-            return session.say(text, audio=audio_iter, add_to_chat_ctx=False)
-        return session.say(text, add_to_chat_ctx=False)
+            return session.say(text, audio=audio_iter, add_to_chat_ctx=False, allow_interruptions=True)
+        return session.say(text, add_to_chat_ctx=False, allow_interruptions=True)
 
     def _build_tool_runtime(self, context: RunContext):
         async def emit(event_type: str, payload: dict[str, Any]) -> None:
@@ -214,6 +216,7 @@ async def entrypoint(ctx: JobContext) -> None:
         vad=silero.VAD.load(),
         stt=deepgram.STT(
             model=settings.deepgram_model,
+            language="en-IN",
             interim_results=True,
             punctuate=True,
             smart_format=True,
@@ -226,7 +229,13 @@ async def entrypoint(ctx: JobContext) -> None:
         ),
         tts=piper_tts,
         allow_interruptions=True,
+        min_interruption_duration=0.25,
+        min_interruption_words=1,
+        resume_false_interruption=False,
         min_endpointing_delay=0.7,
+        conn_options=SessionConnectOptions(
+            stt_conn_options=APIConnectOptions(max_retry=5, retry_interval=1.0, timeout=15.0),
+        ),
     )
 
     @session.on("user_input_transcribed")
