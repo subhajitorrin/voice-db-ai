@@ -49,3 +49,4 @@ __pycache__/
 agent/.env
 agent/*.egg-info/
 logs/
+voicedb-debug.log

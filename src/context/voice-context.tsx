@@ -233,6 +233,7 @@ export function VoiceProvider({ children }: { children: React.ReactNode }) {
     }
     agentAnalyserRef.current = null;
     if (livekitRoomRef.current) {
+      livekitRoomRef.current.removeAllListeners();
       livekitRoomRef.current.disconnect().catch(() => {});
       livekitRoomRef.current = null;
     }
@@ -623,6 +624,12 @@ export function VoiceProvider({ children }: { children: React.ReactNode }) {
         return false;
       }
 
+      if (livekitRoomRef.current) {
+        livekitRoomRef.current.removeAllListeners();
+        await livekitRoomRef.current.disconnect().catch(() => {});
+        livekitRoomRef.current = null;
+      }
+
       const room = new Room();
       livekitRoomRef.current = room;
 
@@ -802,7 +809,7 @@ export function VoiceProvider({ children }: { children: React.ReactNode }) {
       });
 
       room.on(RoomEvent.Disconnected, () => {
-        if (sessionActiveRef.current) {
+        if (livekitRoomRef.current === room && sessionActiveRef.current) {
           stopLiveSession();
         }
       });

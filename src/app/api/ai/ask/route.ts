@@ -72,7 +72,8 @@ function buildDeletePreviewSql(sql: string): string | null {
 async function callGpt4oMini(
   apiKey: string,
   messages: { role: 'system' | 'user'; content: string }[],
-  jsonMode = true
+  jsonMode = true,
+  temperature = 0.3
 ): Promise<string> {
   const res = await fetch('https://api.openai.com/v1/chat/completions', {
     method: 'POST',
@@ -82,7 +83,7 @@ async function callGpt4oMini(
     },
     body: JSON.stringify({
       model: 'gpt-4o-mini',
-      temperature: 0.1,
+      temperature,
       ...(jsonMode ? { response_format: { type: 'json_object' } } : {}),
       messages,
     }),
@@ -171,6 +172,12 @@ Rules:
 - For SELECT queries, add LIMIT 25 unless aggregating.
 - Set "isMutation": true for CREATE, ALTER, INSERT, UPDATE, DELETE, DROP, TRUNCATE.
 - Keep "answer" and "insight" plain English.
+- REALISTIC DATA FOR INSERT / UPDATE: Whenever generating INSERT or UPDATE statements (unless the user specifies exact values), NEVER use generic placeholders like "Student 1", "User 1", "Test", "Sample", "student1@example.com", or "defaultpassword". Always generate realistic, diverse, domain-appropriate data:
+  - Names: Use varied, realistic full names (e.g. "Aarav Sharma", "Maya Lin", "Liam O'Connor", "Sofia Rodriguez").
+  - Emails: Match the person's name with realistic domains (e.g. "aarav.sharma@gmail.com", "maya.lin@outlook.com"), never "@example.com" or numbered emails.
+  - Passwords/Tokens: Use varied, realistic-looking strings (e.g. "K9#mP2xL8q", "vR4$nT7wZ1p"), never "defaultpassword" or "password123".
+  - Numbers/Dates/Text: Use natural, varied, realistic values appropriate to each column's name and type, and ensure every row in a multi-row INSERT is distinct.
+  - Constraints: Respect column types, NOT NULL, UNIQUE, and foreign key relationships. Omit serial/identity/auto-increment primary key columns so PostgreSQL generates them automatically unless the user explicitly provides IDs.
 
 Database: ${body.databaseName ?? 'PostgreSQL'}
 Schema:
