@@ -139,7 +139,7 @@ class VoiceDBAssistant(Agent):
 
     @function_tool()
     async def run_sql_query(self, context: RunContext, sql: str, fetch_all: bool = False) -> str:
-        """Validate a PostgreSQL query via AST guardrails and execute it safely. Set fetch_all=True only when the user explicitly asks to display all rows."""
+        """Validate a PostgreSQL query via AST guardrails and execute it safely. Keep fetch_all=False for general browsing/SELECT * (server-side pagination handles large tables)."""
         write_agent_log(
             "AGENT_FUNCTION_CALL",
             {"function": "run_sql_query", "sql": sql, "readOnly": self.read_only, "fetchAll": fetch_all},
@@ -217,7 +217,7 @@ async def entrypoint(ctx: JobContext) -> None:
             interim_results=True,
             punctuate=True,
             smart_format=True,
-            endpointing_ms=500,
+            endpointing_ms=800,
         ),
         llm=openai.LLM(
             model=settings.openai_model,
@@ -226,7 +226,7 @@ async def entrypoint(ctx: JobContext) -> None:
         ),
         tts=piper_tts,
         allow_interruptions=True,
-        min_endpointing_delay=0.4,
+        min_endpointing_delay=0.7,
     )
 
     @session.on("user_input_transcribed")

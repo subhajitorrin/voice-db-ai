@@ -1,4 +1,15 @@
-# VoiceDB — Real-World Sales & High-Scale Stress Test (Empty DB)
+# VoiceDB — Demo Questions (Seeded DB)
+
+1. *"What is our total paid revenue, and how many orders are still pending?"*
+2. *"Which products have stock under 10?"*
+3. *"Show me total sales by country."*
+4. *"Show me all pending orders over 200 dollars."*
+5. *"Delete all refunded orders."* *(First in **Read-Only** mode, then in **Read + Write** mode)*
+6. *"Download the total sales by country report as a CSV file."*
+
+---
+
+# Full Real-World Sales & High-Scale Stress Test (Empty DB)
 
 Start with an **empty PostgreSQL database** and read these commands out loud to test real-world **Sales / E-Commerce / Ops** workflows and high-scale stress tests.
 

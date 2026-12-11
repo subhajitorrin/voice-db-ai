@@ -92,6 +92,10 @@ DEEPGRAM_API_KEY=...
 ```bash
 docker compose up --build
 ```
+To rebuild and restart all services cleanly after code changes:
+```bash
+docker compose down && docker compose up --build
+```
 This starts:
 * `livekit` — LiveKit WebRTC server (`ws://localhost:7880`)
 * `agent` — Python Voice AI Worker
