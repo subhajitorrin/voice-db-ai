@@ -1,3 +1,4 @@
+import asyncio
 import json
 import re
 from typing import Any, Awaitable, Callable
@@ -192,11 +193,55 @@ def build_sql_tools(
             exec_sql = exec_sql.rstrip().rstrip(";") + " RETURNING *;"
 
         try:
-            result = await execute_pg_query(
-                connection_url,
-                exec_sql,
-                read_only=read_only,
+            gs_match = (
+                re.search(r"generate_series\s*\(\s*1\s*,\s*(\d+)\s*\)", exec_sql, re.IGNORECASE)
+                if re.match(r"^\s*INSERT\b", exec_sql, re.IGNORECASE)
+                else None
             )
+            total_target = int(gs_match.group(1)) if gs_match else 0
+            batch_size = 5000
+
+            if gs_match and total_target > batch_size:
+                batch_queue: asyncio.Queue[tuple[int, int]] = asyncio.Queue()
+                for start in range(1, total_target + 1, batch_size):
+                    end = min(start + batch_size - 1, total_target)
+                    batch_queue.put_nowait((start, end))
+
+                total_rows = 0
+                total_time_ms = 0
+                first_result: dict[str, Any] | None = None
+
+                while not batch_queue.empty():
+                    start, end = await batch_queue.get()
+                    chunk_sql = re.sub(
+                        r"generate_series\s*\(\s*1\s*,\s*\d+\s*\)",
+                        f"generate_series({start}, {end})",
+                        exec_sql,
+                        count=1,
+                        flags=re.IGNORECASE,
+                    )
+                    chunk_res = await execute_pg_query(
+                        connection_url,
+                        chunk_sql,
+                        read_only=read_only,
+                    )
+                    if first_result is None:
+                        first_result = chunk_res
+                    total_rows += int(chunk_res.get("rowCount", 0))
+                    total_time_ms += int(chunk_res.get("executionTimeMs", 0))
+                    batch_queue.task_done()
+
+                result = {
+                    **(first_result or {"columns": [], "rows": []}),
+                    "rowCount": total_rows,
+                    "executionTimeMs": total_time_ms,
+                }
+            else:
+                result = await execute_pg_query(
+                    connection_url,
+                    exec_sql,
+                    read_only=read_only,
+                )
             if validation.is_mutation:
                 invalidate_schema_cache(connection_url)
         except Exception as exc:

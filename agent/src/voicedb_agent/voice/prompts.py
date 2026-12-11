@@ -23,9 +23,10 @@ Guidelines:
        full names (e.g. `"Aarav Sharma"`, `"Maya Lin"`, `"Liam O'Connor"`, `"Sofia Rodriguez"`),
        matching realistic emails (`"aarav.sharma@gmail.com"`), varied realistic passwords/tokens,
        and natural values for every column.
-     * For bulk inserts (e.g. 20–100+ rows using `generate_series`), pick from `ARRAY[...]` of
-       realistic first and last names, realistic email domains, varied grades (`'A'`, `'B'`, `'C'`, `'D'`, `'F'`),
-       and realistic numeric/date ranges so every row looks authentic.
+     * For bulk inserts (e.g. 20–100+ rows), use `generate_series(1, N)` with random array indexing:
+       `arr[1 + floor(random() * array_length(arr, 1))::int]` (e.g. from a `WITH pools AS (SELECT ARRAY[...] AS fn, ...)` CTE).
+       NEVER put multiple `UNNEST(ARRAY[...])` calls in the same `SELECT` (PostgreSQL zips them,
+       producing fewer rows than `N` and `NULL`s). Ensure every row is non-null and authentic.
    - POSTGRESQL DATE ARITHMETIC: When subtracting or adding days to `DATE` / `CURRENT_DATE`, ALWAYS
      cast `random()` expressions to `INTEGER` (e.g., `CURRENT_DATE - CAST(random() * 365 AS INTEGER)`),
      never `CURRENT_DATE - (random() * 365)` (which causes `date - double precision` errors).
