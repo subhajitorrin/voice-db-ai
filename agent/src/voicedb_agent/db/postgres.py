@@ -95,9 +95,34 @@ def _execute_sync(
 
             cur.execute(sql)
 
+            _PG_OID_TYPES = {
+                16: "boolean",
+                20: "bigint",
+                21: "smallint",
+                23: "integer",
+                25: "text",
+                114: "json",
+                700: "real",
+                701: "double precision",
+                1042: "char",
+                1043: "varchar",
+                1082: "date",
+                1083: "time",
+                1114: "timestamp",
+                1184: "timestamptz",
+                1700: "numeric",
+                2950: "uuid",
+                3802: "jsonb",
+            }
             has_rows = cur.description is not None
             columns = (
-                [{"name": desc.name, "type": str(desc.type_code)} for desc in cur.description]
+                [
+                    {
+                        "name": desc.name,
+                        "type": _PG_OID_TYPES.get(desc.type_code, str(desc.type_code)),
+                    }
+                    for desc in cur.description
+                ]
                 if has_rows and cur.description
                 else [
                     {"name": "status", "type": "text"},
