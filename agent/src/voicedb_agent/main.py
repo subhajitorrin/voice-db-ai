@@ -220,7 +220,7 @@ async def entrypoint(ctx: JobContext) -> None:
             interim_results=True,
             punctuate=True,
             smart_format=True,
-            endpointing_ms=800,
+            endpointing_ms=1000,
         ),
         llm=openai.LLM(
             model=settings.openai_model,
@@ -232,7 +232,7 @@ async def entrypoint(ctx: JobContext) -> None:
         min_interruption_duration=0.25,
         min_interruption_words=1,
         resume_false_interruption=False,
-        min_endpointing_delay=0.7,
+        min_endpointing_delay=1.0,
         conn_options=SessionConnectOptions(
             stt_conn_options=APIConnectOptions(max_retry=5, retry_interval=1.0, timeout=15.0),
         ),
