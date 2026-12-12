@@ -147,7 +147,7 @@ export default function HomePage() {
     setError(null);
     const trimmed = connUrl.trim();
     if (!trimmed) {
-      router.push('/app');
+      window.open(GITHUB_URL, '_blank', 'noopener,noreferrer');
       return;
     }
 
@@ -245,13 +245,15 @@ export default function HomePage() {
               <GitHubIcon className="h-3.5 w-3.5" />
               <span className="hidden sm:inline">Star on GitHub</span>
             </a>
-            <Link
-              href="/app"
+            <a
+              href={GITHUB_URL}
+              target="_blank"
+              rel="noopener noreferrer"
               className="inline-flex items-center gap-1.5 rounded-lg bg-[#1A5F3D] px-3.5 py-2 text-xs font-medium text-white hover:bg-[#23784F] transition-colors"
             >
               Open Workspace
               <ArrowRight className="h-3.5 w-3.5" />
-            </Link>
+            </a>
           </div>
         </header>
 
@@ -307,22 +309,21 @@ export default function HomePage() {
         </section>
       </div>
 
-      <main className="flex-1">
-        {/* Quick Connect & Metrics Section */}
-        <section className="mx-auto max-w-6xl px-4 py-12 sm:px-6">
-          {/* Quick Connect PostgreSQL Card */}
+      <main className="flex-1 bg-[#000000]">
+        {/* Quick Connect & Metrics */}
+        <section className="mx-auto max-w-5xl px-4 py-16 sm:px-6">
           <div className="mx-auto max-w-2xl">
             <form
               onSubmit={handleQuickConnect}
-              className="rounded-2xl border border-[#262626] bg-[#111111] p-5 text-left shadow-[0_8px_30px_rgba(0,0,0,0.6)] space-y-4"
+              className="rounded-2xl border border-[#1F1F1F] bg-[#080808] p-5 text-left space-y-3.5"
             >
               <div className="flex items-center justify-between text-xs">
-                <span className="inline-flex items-center gap-1.5 font-medium text-[#FFFFFF]">
-                  <Database className="h-3.5 w-3.5 text-[#67B98B]" />
-                  Quick Connect PostgreSQL URL
+                <span className="inline-flex items-center gap-2 font-medium text-[#E4E4E7]">
+                  <Database className="h-3.5 w-3.5 text-[#3ECF8E]" />
+                  Quick Connect PostgreSQL
                 </span>
-                <span className="inline-flex items-center gap-1 text-[#A1A1AA]">
-                  <Lock className="h-3.5 w-3.5 text-[#67B98B]" />
+                <span className="inline-flex items-center gap-1.5 text-[11px] text-[#71717A]">
+                  <Lock className="h-3 w-3 text-[#3ECF8E]" />
                   Stored locally in browser
                 </span>
               </div>
@@ -333,7 +334,7 @@ export default function HomePage() {
                   value={connUrl}
                   onChange={(e) => setConnUrl(e.target.value)}
                   placeholder="postgresql://user:password@host:5432/dbname"
-                  className="flex-1 rounded-lg border border-[#262626] bg-[#0A0A0A] px-3.5 py-2.5 font-mono text-xs text-[#FFFFFF] placeholder-[#71717A] focus:border-[#23784F] focus:ring-2 focus:ring-[#23784F]/20 focus:outline-none"
+                  className="flex-1 rounded-lg border border-[#1F1F1F] bg-[#030303] px-3.5 py-2.5 font-mono text-xs text-[#FFFFFF] placeholder-[#52525B] focus:border-[#3ECF8E]/60 focus:outline-none transition-colors"
                 />
                 <button
                   type="submit"
@@ -361,112 +362,110 @@ export default function HomePage() {
 
               {error && <p className="text-xs text-[#D03839]">{error}</p>}
 
-              <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px] text-[#A1A1AA]">
-                <span>Connects directly to your PostgreSQL or NeonDB URL with zero auth setup.</span>
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5 text-[11px] text-[#71717A]">
+                <span>Direct PostgreSQL or NeonDB connection. Zero auth setup.</span>
                 <div className="flex items-center gap-4">
-                  <Link href="/app/connections" className="hover:text-[#FFFFFF] transition-colors">
+                  <a href={GITHUB_URL} target="_blank" rel="noopener noreferrer" className="hover:text-[#E4E4E7] transition-colors">
                     Connections
-                  </Link>
-                  <Link href="/app/sql-editor" className="hover:text-[#FFFFFF] transition-colors">
+                  </a>
+                  <a href={GITHUB_URL} target="_blank" rel="noopener noreferrer" className="hover:text-[#E4E4E7] transition-colors">
                     SQL Editor
-                  </Link>
+                  </a>
                 </div>
               </div>
             </form>
           </div>
 
-          {/* Proof / Metrics Strip */}
-          <div className="mx-auto mt-7 grid max-w-4xl grid-cols-2 gap-3 sm:grid-cols-4">
+          {/* Typographic Metrics Strip */}
+          <div className="mx-auto mt-14 grid max-w-4xl grid-cols-2 divide-y divide-[#1F1F1F] sm:grid-cols-4 sm:divide-y-0 sm:divide-x">
             {[
-              { label: 'Voice Latency', value: 'Sub-Second', sub: 'Silero VAD + Piper TTS' },
-              { label: 'SQL Safety', value: '100% AST', sub: 'sqlglot + Read-Only' },
-              { label: 'Export Scale', value: '100k+ Rows', sub: 'Streaming CSV & Paging' },
-              { label: 'Deployment', value: '1 Command', sub: 'Docker Compose Ready' },
+              { value: 'Sub-Second', label: 'Voice Latency', sub: 'Silero VAD + Piper TTS' },
+              { value: '100% AST', label: 'SQL Guardrails', sub: 'sqlglot + Read-Only' },
+              { value: '100k+ Rows', label: 'Streaming Export', sub: 'Server Paging & CSV' },
+              { value: '1 Command', label: 'Self-Hostable', sub: 'Docker Compose' },
             ].map((stat) => (
-              <div
-                key={stat.label}
-                className="rounded-xl border border-[#262626] bg-[#0A0A0A] p-4 text-center"
-              >
-                <div className="text-lg font-semibold text-[#FFFFFF] sm:text-xl">{stat.value}</div>
-                <div className="mt-0.5 text-xs font-medium text-[#67B98B]">{stat.label}</div>
-                <div className="mt-1 text-[11px] text-[#71717A]">{stat.sub}</div>
+              <div key={stat.label} className="px-6 py-4 text-center">
+                <div className="text-xl font-semibold tracking-tight text-[#FFFFFF]">{stat.value}</div>
+                <div className="mt-1 text-xs font-medium text-[#3ECF8E]">{stat.label}</div>
+                <div className="mt-0.5 text-[11px] text-[#71717A]">{stat.sub}</div>
               </div>
             ))}
           </div>
         </section>
 
-        {/* Live Demo Video Section */}
-        <section id="demo" className="bg-[#0A0A0A]/60 py-16 sm:py-20">
+        {/* Live Demo Video */}
+        <section id="demo" className="py-20 sm:py-28">
           <div className="mx-auto max-w-5xl px-4 sm:px-6">
-            <div className="mb-8 text-center space-y-2">
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-[#262626] bg-[#111111] px-3 py-1 text-[11px] font-medium text-[#67B98B]">
-                <Play className="h-3 w-3" />
-                Live Product Walkthrough
+            <div className="mb-10 flex flex-col items-center text-center space-y-2.5">
+              <span className="font-mono text-[11px] uppercase tracking-widest text-[#3ECF8E]">
+                Live Walkthrough
               </span>
-              <h2 className="text-2xl font-semibold tracking-tight text-[#FFFFFF] sm:text-3xl">
-                See VoiceDB AI in Action
+              <h2 className="text-2xl font-semibold tracking-tight text-[#FFFFFF] sm:text-4xl">
+                See VoiceDB AI in action
               </h2>
-              <p className="mx-auto max-w-xl text-xs sm:text-sm text-[#A1A1AA]">
-                Watch real-time voice querying, live schema visualization, AST-guarded execution, and instant CSV export.
+              <p className="max-w-lg text-xs sm:text-sm text-[#A1A1AA]">
+                Real-time voice querying, interactive schema graphs, AST-guarded execution, and streaming CSV exports.
               </p>
             </div>
 
-            <div className="overflow-hidden rounded-2xl border border-[#262626] bg-[#111111] shadow-[0_12px_40px_rgba(0,0,0,0.75)]">
-              <div className="flex items-center justify-between border-b border-[#262626] bg-[#0A0A0A] px-4 py-2.5">
-                <div className="flex items-center gap-1.5">
-                  <span className="h-2.5 w-2.5 rounded-full bg-[#333333]" />
-                  <span className="h-2.5 w-2.5 rounded-full bg-[#333333]" />
-                  <span className="h-2.5 w-2.5 rounded-full bg-[#333333]" />
+            <div className="relative">
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute -inset-4 rounded-3xl bg-[#3ECF8E]/5 blur-2xl"
+              />
+              <div className="relative overflow-hidden rounded-2xl border border-[#1F1F1F] bg-[#080808] shadow-[0_24px_80px_rgba(0,0,0,0.85)]">
+                <div className="flex items-center justify-between border-b border-[#1F1F1F] bg-[#050505] px-4 py-2.5">
+                  <div className="flex items-center gap-1.5">
+                    <span className="h-2.5 w-2.5 rounded-full bg-[#262626]" />
+                    <span className="h-2.5 w-2.5 rounded-full bg-[#262626]" />
+                    <span className="h-2.5 w-2.5 rounded-full bg-[#262626]" />
+                  </div>
+                  <span className="font-mono text-[11px] text-[#71717A]">voicedb-ai — demo.mp4</span>
+                  <span className="font-mono text-[10px] text-[#3ECF8E]">1080p</span>
                 </div>
-                <span className="font-mono text-[11px] text-[#71717A]">voicedb-ai — live-demo.mp4</span>
-                <span className="text-[11px] font-medium text-[#67B98B]">HD</span>
-              </div>
-              <div className="relative aspect-video w-full bg-[#000000]">
-                <video
-                  src={DEMO_VIDEO_URL}
-                  controls
-                  playsInline
-                  preload="metadata"
-                  className="h-full w-full object-contain"
-                >
-                  Your browser does not support the video tag.
-                </video>
+                <div className="relative aspect-video w-full bg-[#000000]">
+                  <video
+                    src={DEMO_VIDEO_URL}
+                    controls
+                    playsInline
+                    preload="metadata"
+                    className="h-full w-full object-contain"
+                  >
+                    Your browser does not support the video tag.
+                  </video>
+                </div>
               </div>
             </div>
           </div>
         </section>
 
-        {/* Key Capabilities */}
-        <section id="capabilities" className="py-16 sm:py-20">
+        {/* Capabilities — Hairline Bento Grid */}
+        <section id="capabilities" className="py-20 sm:py-28">
           <div className="mx-auto max-w-6xl px-4 sm:px-6">
-            <div className="mb-12 max-w-2xl space-y-2">
-              <span className="text-xs font-medium uppercase tracking-wider text-[#67B98B]">
+            <div className="mb-12 max-w-2xl space-y-2.5">
+              <span className="font-mono text-[11px] uppercase tracking-widest text-[#3ECF8E]">
                 Capabilities
               </span>
-              <h2 className="text-2xl font-semibold tracking-tight text-[#FFFFFF] sm:text-3xl">
-                Built for speed, safety, and production scale
+              <h2 className="text-2xl font-semibold tracking-tight text-[#FFFFFF] sm:text-4xl">
+                Engineered for speed, safety, and scale
               </h2>
               <p className="text-sm text-[#A1A1AA]">
-                Not just a text-to-SQL wrapper. VoiceDB AI is engineered with real-time WebRTC audio,
-                deterministic SQL parsing, and constant-memory data streaming.
+                Not a fragile text-to-SQL wrapper. Built with WebRTC audio, deterministic AST parsing,
+                and constant-memory data streaming.
               </p>
             </div>
 
-            <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="grid grid-cols-1 gap-px overflow-hidden rounded-2xl border border-[#1F1F1F] bg-[#1F1F1F] md:grid-cols-2 lg:grid-cols-3">
               {CAPABILITIES.map((cap) => {
                 const Icon = cap.icon;
                 return (
                   <div
                     key={cap.title}
-                    className="group rounded-xl border border-[#262626] bg-[#111111] p-5 hover:border-[#333333] transition-colors"
+                    className="bg-[#060606] p-6 sm:p-7 hover:bg-[#0B0B0B] transition-colors"
                   >
-                    <div className="mb-4 flex items-center justify-between">
-                      <div className="flex h-9 w-9 items-center justify-center rounded-lg border border-[#262626] bg-[#171717] text-[#67B98B]">
-                        <Icon className="h-4 w-4" />
-                      </div>
-                      <span className="rounded-md border border-[#262626] bg-[#0A0A0A] px-2 py-0.5 font-mono text-[10px] text-[#A1A1AA]">
-                        {cap.tag}
-                      </span>
+                    <div className="mb-5 flex items-center justify-between">
+                      <Icon className="h-4 w-4 text-[#3ECF8E]" />
+                      <span className="font-mono text-[10px] text-[#71717A]">{cap.tag}</span>
                     </div>
                     <h3 className="text-sm font-semibold text-[#FFFFFF]">{cap.title}</h3>
                     <p className="mt-2 text-xs leading-relaxed text-[#A1A1AA]">{cap.description}</p>
@@ -477,121 +476,127 @@ export default function HomePage() {
           </div>
         </section>
 
-        {/* System Architecture */}
-        <section id="architecture" className="bg-[#0A0A0A]/60 py-16 sm:py-20">
+        {/* System Architecture — 3-Plane Pipeline */}
+        <section id="architecture" className="py-20 sm:py-28">
           <div className="mx-auto max-w-6xl px-4 sm:px-6">
-            <div className="mb-12 max-w-2xl space-y-2">
-              <span className="text-xs font-medium uppercase tracking-wider text-[#67B98B]">
+            <div className="mb-12 max-w-2xl space-y-2.5">
+              <span className="font-mono text-[11px] uppercase tracking-widest text-[#3ECF8E]">
                 System Architecture
               </span>
-              <h2 className="text-2xl font-semibold tracking-tight text-[#FFFFFF] sm:text-3xl">
-                Dual-plane real-time voice &amp; high-throughput data pipeline
+              <h2 className="text-2xl font-semibold tracking-tight text-[#FFFFFF] sm:text-4xl">
+                Dual-plane voice &amp; data pipeline
               </h2>
               <p className="text-sm text-[#A1A1AA]">
-                Voice interactions stream over LiveKit WebRTC for sub-second latency, while large result sets
-                paginate and stream directly over Next.js API routes.
+                Voice streams over LiveKit WebRTC for sub-second latency, while large result sets paginate
+                and stream directly over Next.js API routes.
               </p>
             </div>
 
-            {/* Visual Architecture Flow */}
-            <div className="rounded-2xl border border-[#262626] bg-[#111111] p-6 sm:p-8">
-              <div className="grid gap-6 lg:grid-cols-3">
-                {/* Plane 1: Client & WebRTC */}
-                <div className="rounded-xl border border-[#262626] bg-[#0A0A0A] p-5 space-y-4">
-                  <div className="flex items-center justify-between">
-                    <span className="font-mono text-[11px] text-[#67B98B]">01 / CLIENT &amp; WEBRTC</span>
-                    <Layers className="h-4 w-4 text-[#67B98B]" />
-                  </div>
-                  <h3 className="text-sm font-semibold text-[#FFFFFF]">Next.js 16 Workspace</h3>
-                  <ul className="space-y-2 text-xs text-[#A1A1AA]">
-                    <li className="flex items-start gap-2">
-                      <span className="mt-1 h-1.5 w-1.5 rounded-full bg-[#67B98B] shrink-0" />
-                      <span>WebRTC Audio + Data Channel via LiveKit Client</span>
-                    </li>
-                    <li className="flex items-start gap-2">
-                      <span className="mt-1 h-1.5 w-1.5 rounded-full bg-[#67B98B] shrink-0" />
-                      <span>Initial query previews capped at 100 rows for instant voice response</span>
-                    </li>
-                    <li className="flex items-start gap-2">
-                      <span className="mt-1 h-1.5 w-1.5 rounded-full bg-[#67B98B] shrink-0" />
-                      <span>Interactive @xyflow/react Schema Graph &amp; Monaco SQL IDE</span>
-                    </li>
-                  </ul>
+            <div className="grid gap-px overflow-hidden rounded-2xl border border-[#1F1F1F] bg-[#1F1F1F] lg:grid-cols-3">
+              {/* Plane 1 */}
+              <div className="bg-[#060606] p-6 sm:p-8 space-y-5">
+                <div className="flex items-center justify-between">
+                  <span className="font-mono text-[11px] text-[#71717A]">01 / CLIENT &amp; WEBRTC</span>
+                  <Layers className="h-4 w-4 text-[#71717A]" />
                 </div>
+                <div>
+                  <h3 className="text-base font-semibold text-[#FFFFFF]">Next.js 16 Workspace</h3>
+                  <p className="mt-1 text-xs text-[#71717A]">Browser UI &amp; LiveKit Data Channel</p>
+                </div>
+                <ul className="space-y-2.5 text-xs text-[#A1A1AA]">
+                  <li className="flex items-start gap-2.5">
+                    <span className="mt-1.5 h-1 w-1 rounded-full bg-[#3ECF8E] shrink-0" />
+                    <span>WebRTC Audio + Data Channel via LiveKit Client</span>
+                  </li>
+                  <li className="flex items-start gap-2.5">
+                    <span className="mt-1.5 h-1 w-1 rounded-full bg-[#3ECF8E] shrink-0" />
+                    <span>Initial query previews capped at 100 rows for instant voice response</span>
+                  </li>
+                  <li className="flex items-start gap-2.5">
+                    <span className="mt-1.5 h-1 w-1 rounded-full bg-[#3ECF8E] shrink-0" />
+                    <span>Interactive @xyflow/react Schema Graph &amp; Monaco SQL IDE</span>
+                  </li>
+                </ul>
+              </div>
 
-                {/* Plane 2: Python Voice Agent */}
-                <div className="rounded-xl border border-[#1A5F3D]/60 bg-[#0A0A0A] p-5 space-y-4">
-                  <div className="flex items-center justify-between">
-                    <span className="font-mono text-[11px] text-[#67B98B]">02 / VOICE &amp; AI WORKER</span>
-                    <Cpu className="h-4 w-4 text-[#67B98B]" />
-                  </div>
-                  <h3 className="text-sm font-semibold text-[#FFFFFF]">Python LiveKit + LangGraph</h3>
-                  <ul className="space-y-2 text-xs text-[#A1A1AA]">
-                    <li className="flex items-start gap-2">
-                      <span className="mt-1 h-1.5 w-1.5 rounded-full bg-[#67B98B] shrink-0" />
-                      <span>Silero VAD + Deepgram STT → OpenAI gpt-4o-mini → Local Piper TTS</span>
-                    </li>
-                    <li className="flex items-start gap-2">
-                      <span className="mt-1 h-1.5 w-1.5 rounded-full bg-[#67B98B] shrink-0" />
-                      <span>sqlglot AST Guardrails block multi-statement injections &amp; GRANTs</span>
-                    </li>
-                    <li className="flex items-start gap-2">
-                      <span className="mt-1 h-1.5 w-1.5 rounded-full bg-[#67B98B] shrink-0" />
-                      <span>psycopg3 Connection Pool with statement_timeout protection</span>
-                    </li>
-                  </ul>
+              {/* Plane 2 */}
+              <div className="bg-[#090D0B] p-6 sm:p-8 space-y-5">
+                <div className="flex items-center justify-between">
+                  <span className="font-mono text-[11px] text-[#3ECF8E]">02 / VOICE &amp; AI WORKER</span>
+                  <Cpu className="h-4 w-4 text-[#3ECF8E]" />
                 </div>
+                <div>
+                  <h3 className="text-base font-semibold text-[#FFFFFF]">Python LiveKit + LangGraph</h3>
+                  <p className="mt-1 text-xs text-[#71717A]">Reasoning, STT/TTS &amp; AST Guardrails</p>
+                </div>
+                <ul className="space-y-2.5 text-xs text-[#A1A1AA]">
+                  <li className="flex items-start gap-2.5">
+                    <span className="mt-1.5 h-1 w-1 rounded-full bg-[#3ECF8E] shrink-0" />
+                    <span>Silero VAD + Deepgram STT → OpenAI gpt-4o-mini → Local Piper TTS</span>
+                  </li>
+                  <li className="flex items-start gap-2.5">
+                    <span className="mt-1.5 h-1 w-1 rounded-full bg-[#3ECF8E] shrink-0" />
+                    <span>sqlglot AST Guardrails block multi-statement injections &amp; GRANTs</span>
+                  </li>
+                  <li className="flex items-start gap-2.5">
+                    <span className="mt-1.5 h-1 w-1 rounded-full bg-[#3ECF8E] shrink-0" />
+                    <span>psycopg3 Connection Pool with statement_timeout protection</span>
+                  </li>
+                </ul>
+              </div>
 
-                {/* Plane 3: Data & Streaming */}
-                <div className="rounded-xl border border-[#262626] bg-[#0A0A0A] p-5 space-y-4">
-                  <div className="flex items-center justify-between">
-                    <span className="font-mono text-[11px] text-[#67B98B]">03 / DATA &amp; STREAMING</span>
-                    <Database className="h-4 w-4 text-[#67B98B]" />
-                  </div>
-                  <h3 className="text-sm font-semibold text-[#FFFFFF]">PostgreSQL / NeonDB</h3>
-                  <ul className="space-y-2 text-xs text-[#A1A1AA]">
-                    <li className="flex items-start gap-2">
-                      <span className="mt-1 h-1.5 w-1.5 rounded-full bg-[#67B98B] shrink-0" />
-                      <span>/api/db/query-page fetches 50-row pages on demand (100k+ rows)</span>
-                    </li>
-                    <li className="flex items-start gap-2">
-                      <span className="mt-1 h-1.5 w-1.5 rounded-full bg-[#67B98B] shrink-0" />
-                      <span>/api/db/export-csv streams 1,000-row batches via ReadableStream</span>
-                    </li>
-                    <li className="flex items-start gap-2">
-                      <span className="mt-1 h-1.5 w-1.5 rounded-full bg-[#67B98B] shrink-0" />
-                      <span>300s TTL in-memory schema cache with auto-invalidation on DDL</span>
-                    </li>
-                  </ul>
+              {/* Plane 3 */}
+              <div className="bg-[#060606] p-6 sm:p-8 space-y-5">
+                <div className="flex items-center justify-between">
+                  <span className="font-mono text-[11px] text-[#71717A]">03 / DATA &amp; STREAMING</span>
+                  <Database className="h-4 w-4 text-[#71717A]" />
                 </div>
+                <div>
+                  <h3 className="text-base font-semibold text-[#FFFFFF]">PostgreSQL / NeonDB</h3>
+                  <p className="mt-1 text-xs text-[#71717A]">Paginated Queries &amp; Streaming CSV</p>
+                </div>
+                <ul className="space-y-2.5 text-xs text-[#A1A1AA]">
+                  <li className="flex items-start gap-2.5">
+                    <span className="mt-1.5 h-1 w-1 rounded-full bg-[#3ECF8E] shrink-0" />
+                    <span>/api/db/query-page fetches 50-row pages on demand (100k+ rows)</span>
+                  </li>
+                  <li className="flex items-start gap-2.5">
+                    <span className="mt-1.5 h-1 w-1 rounded-full bg-[#3ECF8E] shrink-0" />
+                    <span>/api/db/export-csv streams 1,000-row batches via ReadableStream</span>
+                  </li>
+                  <li className="flex items-start gap-2.5">
+                    <span className="mt-1.5 h-1 w-1 rounded-full bg-[#3ECF8E] shrink-0" />
+                    <span>300s TTL in-memory schema cache with auto-invalidation on DDL</span>
+                  </li>
+                </ul>
               </div>
             </div>
           </div>
         </section>
 
-        {/* Use Cases */}
-        <section id="use-cases" className="py-16 sm:py-20">
+        {/* Use Cases — Hairline 2x2 Grid */}
+        <section id="use-cases" className="py-20 sm:py-28">
           <div className="mx-auto max-w-6xl px-4 sm:px-6">
-            <div className="mb-12 max-w-2xl space-y-2">
-              <span className="text-xs font-medium uppercase tracking-wider text-[#67B98B]">
-                Who It&apos;s For
+            <div className="mb-12 max-w-2xl space-y-2.5">
+              <span className="font-mono text-[11px] uppercase tracking-widest text-[#3ECF8E]">
+                Use Cases
               </span>
-              <h2 className="text-2xl font-semibold tracking-tight text-[#FFFFFF] sm:text-3xl">
-                Built for founders, operators, and engineers
+              <h2 className="text-2xl font-semibold tracking-tight text-[#FFFFFF] sm:text-4xl">
+                Built for every team touching data
               </h2>
             </div>
 
-            <div className="grid gap-5 sm:grid-cols-2">
+            <div className="grid gap-px overflow-hidden rounded-2xl border border-[#1F1F1F] bg-[#1F1F1F] sm:grid-cols-2">
               {USE_CASES.map((item) => (
                 <div
                   key={item.role}
-                  className="rounded-xl border border-[#262626] bg-[#111111] p-6 space-y-3"
+                  className="bg-[#060606] p-6 sm:p-8 space-y-3 hover:bg-[#0B0B0B] transition-colors"
                 >
-                  <div className="flex items-center gap-2 text-xs font-medium text-[#67B98B]">
+                  <div className="flex items-center gap-2 text-xs font-medium text-[#3ECF8E]">
                     <Users className="h-3.5 w-3.5" />
                     {item.role}
                   </div>
-                  <p className="font-mono text-xs text-[#FFFFFF] bg-[#0A0A0A] border border-[#262626] rounded-lg px-3 py-2">
+                  <p className="font-mono text-xs text-[#E4E4E7] bg-[#020202] border border-[#1A1A1A] rounded-lg px-3.5 py-2.5">
                     {item.quote}
                   </p>
                   <p className="text-xs leading-relaxed text-[#A1A1AA]">{item.detail}</p>
@@ -602,32 +607,31 @@ export default function HomePage() {
         </section>
 
         {/* Tech Stack & Self-Hosting */}
-        <section id="tech-stack" className="bg-[#0A0A0A]/60 py-16 sm:py-20">
-          <div className="mx-auto max-w-6xl px-4 sm:px-6 space-y-12">
-            <div className="grid gap-10 lg:grid-cols-2 lg:items-start">
+        <section id="tech-stack" className="py-20 sm:py-28">
+          <div className="mx-auto max-w-6xl px-4 sm:px-6">
+            <div className="grid gap-12 lg:grid-cols-2 lg:items-start">
               {/* Tech Stack */}
               <div className="space-y-6">
                 <div className="space-y-2">
-                  <span className="text-xs font-medium uppercase tracking-wider text-[#67B98B]">
+                  <span className="font-mono text-[11px] uppercase tracking-widest text-[#3ECF8E]">
                     Tech Stack
                   </span>
-                  <h2 className="text-2xl font-semibold tracking-tight text-[#FFFFFF]">
-                    Modern, battle-tested open source
+                  <h2 className="text-2xl font-semibold tracking-tight text-[#FFFFFF] sm:text-3xl">
+                    Open-source from top to bottom
                   </h2>
                 </div>
 
-                <div className="grid gap-4 sm:grid-cols-2">
+                <div className="divide-y divide-[#1F1F1F] rounded-2xl border border-[#1F1F1F] bg-[#060606]">
                   {TECH_STACK.map((group) => (
-                    <div
-                      key={group.layer}
-                      className="rounded-xl border border-[#262626] bg-[#111111] p-4 space-y-2.5"
-                    >
-                      <div className="text-xs font-semibold text-[#FFFFFF]">{group.layer}</div>
+                    <div key={group.layer} className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center gap-3">
+                      <div className="w-36 shrink-0 text-xs font-medium text-[#FFFFFF]">
+                        {group.layer}
+                      </div>
                       <div className="flex flex-wrap gap-1.5">
                         {group.items.map((tech) => (
                           <span
                             key={tech}
-                            className="rounded-md border border-[#262626] bg-[#0A0A0A] px-2 py-0.5 text-[11px] text-[#A1A1AA]"
+                            className="rounded-md border border-[#1F1F1F] bg-[#0C0C0C] px-2 py-0.5 font-mono text-[11px] text-[#A1A1AA]"
                           >
                             {tech}
                           </span>
@@ -641,31 +645,31 @@ export default function HomePage() {
               {/* Quick Start Docker */}
               <div className="space-y-6">
                 <div className="space-y-2">
-                  <span className="text-xs font-medium uppercase tracking-wider text-[#67B98B]">
+                  <span className="font-mono text-[11px] uppercase tracking-widest text-[#3ECF8E]">
                     Self-Host in 60 Seconds
                   </span>
-                  <h2 className="text-2xl font-semibold tracking-tight text-[#FFFFFF]">
-                    Run locally with Docker Compose
+                  <h2 className="text-2xl font-semibold tracking-tight text-[#FFFFFF] sm:text-3xl">
+                    Deploy with Docker Compose
                   </h2>
                   <p className="text-xs text-[#A1A1AA]">
                     No Node.js, Python, or LiveKit installation required—only Docker.
                   </p>
                 </div>
 
-                <div className="rounded-xl border border-[#262626] bg-[#111111] overflow-hidden">
-                  <div className="flex items-center justify-between border-b border-[#262626] bg-[#0A0A0A] px-4 py-2.5">
+                <div className="rounded-2xl border border-[#1F1F1F] bg-[#060606] overflow-hidden">
+                  <div className="flex items-center justify-between border-b border-[#1F1F1F] bg-[#0A0A0A] px-4 py-2.5">
                     <span className="inline-flex items-center gap-1.5 font-mono text-[11px] text-[#A1A1AA]">
-                      <Terminal className="h-3.5 w-3.5 text-[#67B98B]" />
+                      <Terminal className="h-3.5 w-3.5 text-[#3ECF8E]" />
                       bash
                     </span>
                     <button
                       type="button"
                       onClick={handleCopyDocker}
-                      className="inline-flex items-center gap-1 rounded-md border border-[#262626] bg-[#171717] px-2.5 py-1 text-[11px] text-[#E4E4E7] hover:text-white transition-colors cursor-pointer"
+                      className="inline-flex items-center gap-1 rounded-md border border-[#1F1F1F] bg-[#111111] px-2.5 py-1 text-[11px] text-[#E4E4E7] hover:text-white transition-colors cursor-pointer"
                     >
                       {copiedCmd ? (
                         <>
-                          <Check className="h-3 w-3 text-[#67B98B]" />
+                          <Check className="h-3 w-3 text-[#3ECF8E]" />
                           Copied
                         </>
                       ) : (
@@ -676,7 +680,7 @@ export default function HomePage() {
                       )}
                     </button>
                   </div>
-                  <pre className="overflow-x-auto p-4 font-mono text-xs leading-relaxed text-[#E4E4E7]">
+                  <pre className="overflow-x-auto p-5 font-mono text-xs leading-relaxed text-[#E4E4E7]">
                     <code>{`git clone ${GITHUB_URL}.git
 cd voice-db-ai
 # Add OPENAI_API_KEY and DEEPGRAM_API_KEY to .env
@@ -689,18 +693,20 @@ docker compose up --build`}</code>
                     href={GITHUB_URL}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center gap-2 rounded-lg bg-[#1A5F3D] px-4 py-2.5 text-xs font-medium text-white hover:bg-[#23784F] transition-colors"
+                    className="inline-flex items-center gap-2 rounded-full bg-[#1A5F3D] px-5 py-2.5 text-xs font-medium text-white hover:bg-[#23784F] transition-colors"
                   >
                     <GitBranch className="h-3.5 w-3.5" />
                     Explore Repository
                   </a>
-                  <Link
-                    href="/app"
-                    className="inline-flex items-center gap-2 rounded-lg border border-[#262626] bg-[#111111] px-4 py-2.5 text-xs font-medium text-[#FFFFFF] hover:bg-[#171717] transition-colors"
+                  <a
+                    href={GITHUB_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-2 rounded-full border border-[#1F1F1F] bg-[#080808] px-5 py-2.5 text-xs font-medium text-[#FFFFFF] hover:bg-[#111111] transition-colors"
                   >
-                    <Zap className="h-3.5 w-3.5 text-[#67B98B]" />
+                    <Zap className="h-3.5 w-3.5 text-[#3ECF8E]" />
                     Launch Workspace
-                  </Link>
+                  </a>
                 </div>
               </div>
             </div>
@@ -709,7 +715,7 @@ docker compose up --build`}</code>
       </main>
 
       {/* Footer */}
-      <footer className="bg-[#0A0A0A] py-8">
+      <footer className="border-t border-[#141414] bg-[#000000] py-8">
         <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-4 px-4 sm:flex-row sm:px-6">
           <div className="flex items-center gap-3">
             <BrandLogo />
@@ -727,15 +733,15 @@ docker compose up --build`}</code>
               <GitHubIcon className="h-3.5 w-3.5" />
               GitHub
             </a>
-            <Link href="/app" className="hover:text-[#FFFFFF] transition-colors">
+            <a href={GITHUB_URL} target="_blank" rel="noopener noreferrer" className="hover:text-[#FFFFFF] transition-colors">
               Workspace
-            </Link>
-            <Link href="/app/connections" className="hover:text-[#FFFFFF] transition-colors">
+            </a>
+            <a href={GITHUB_URL} target="_blank" rel="noopener noreferrer" className="hover:text-[#FFFFFF] transition-colors">
               Connections
-            </Link>
-            <Link href="/app/sql-editor" className="hover:text-[#FFFFFF] transition-colors">
+            </a>
+            <a href={GITHUB_URL} target="_blank" rel="noopener noreferrer" className="hover:text-[#FFFFFF] transition-colors">
               SQL Editor
-            </Link>
+            </a>
           </div>
         </div>
       </footer>
