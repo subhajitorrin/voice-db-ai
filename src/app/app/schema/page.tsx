@@ -2,11 +2,12 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { ChevronLeft, ChevronRight, Code2, RefreshCw, Table2 } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Code2, RefreshCw, Table2, Trash2 } from 'lucide-react';
 import { fetchTablePage } from '@/services/database-service';
 import { useApp } from '@/context/app-context';
 import type { QueryResultSet } from '@/types';
 import { SchemaTree } from '@/components/schema/SchemaTree';
+import { DropTablesModal } from '@/components/schema/DropTablesModal';
 import { QueryResultsTable } from '@/components/ui/QueryResultsTable';
 import { EmptyState, ErrorState, LoadingSkeleton } from '@/components/ui/States';
 import { formatNumber } from '@/lib/utils';
@@ -35,6 +36,7 @@ export default function SchemaPage() {
   const [hasNextPage, setHasNextPage] = useState<boolean>(false);
   const [loading, setLoading] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
+  const [dropModalOpen, setDropModalOpen] = useState<boolean>(false);
 
   const pageCacheRef = useRef<Map<string, CachedTablePage>>(new Map());
 
@@ -192,6 +194,16 @@ export default function SchemaPage() {
                 Refresh
               </button>
             )}
+            {activeDatabase && activeSchemaTables.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setDropModalOpen(true)}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-red-900/50 bg-[#111111] px-3 py-1.5 text-xs font-medium text-red-400 hover:border-red-800/70 hover:bg-red-950/40 transition-colors"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                Drop tables
+              </button>
+            )}
             <button
               type="button"
               onClick={() => {
@@ -253,6 +265,26 @@ export default function SchemaPage() {
           </div>
         ) : null}
       </div>
+
+      <DropTablesModal
+        isOpen={dropModalOpen}
+        onClose={() => setDropModalOpen(false)}
+        tables={activeSchemaTables}
+        database={activeDatabase}
+        onDropped={async (droppedNames) => {
+          for (const k of Array.from(pageCacheRef.current.keys())) {
+            if (droppedNames.some((name) => k.includes(`.${name}:`))) {
+              pageCacheRef.current.delete(k);
+            }
+          }
+          if (droppedNames.includes(table.name)) {
+            setSelectedTableName('');
+            setPage(1);
+            setPageData(null);
+          }
+          await refreshActiveSchema();
+        }}
+      />
     </div>
   );
 }
