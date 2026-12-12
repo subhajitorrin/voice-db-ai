@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo } from 'react';
 import {
   ReactFlow,
   Background,
@@ -9,6 +9,8 @@ import {
   Handle,
   Position,
   MarkerType,
+  useNodesState,
+  useEdgesState,
   type Node,
   type Edge,
   type NodeProps,
@@ -25,8 +27,14 @@ function TableNode({ data }: NodeProps<Node<TableNodeData>>) {
   const { table } = data;
   return (
     <div className="min-w-[230px] max-w-[280px] overflow-hidden rounded-xl border border-[#262626] bg-[#111111] shadow-[0_8px_24px_rgba(0,0,0,0.6)]">
-      <Handle type="target" position={Position.Left} className="!h-2.5 !w-2.5 !border-[#23784F] !bg-[#111111]" />
-      <Handle type="source" position={Position.Right} className="!h-2.5 !w-2.5 !border-[#23784F] !bg-[#111111]" />
+      <Handle id="left-target" type="target" position={Position.Left} className="!h-2.5 !w-2.5 !border-[#23784F] !bg-[#111111]" />
+      <Handle id="left-source" type="source" position={Position.Left} className="!h-2.5 !w-2.5 !border-[#23784F] !bg-[#111111]" />
+      <Handle id="right-target" type="target" position={Position.Right} className="!h-2.5 !w-2.5 !border-[#23784F] !bg-[#111111]" />
+      <Handle id="right-source" type="source" position={Position.Right} className="!h-2.5 !w-2.5 !border-[#23784F] !bg-[#111111]" />
+      <Handle id="top-target" type="target" position={Position.Top} className="!h-2.5 !w-2.5 !border-[#23784F] !bg-[#111111]" />
+      <Handle id="top-source" type="source" position={Position.Top} className="!h-2.5 !w-2.5 !border-[#23784F] !bg-[#111111]" />
+      <Handle id="bottom-target" type="target" position={Position.Bottom} className="!h-2.5 !w-2.5 !border-[#23784F] !bg-[#111111]" />
+      <Handle id="bottom-source" type="source" position={Position.Bottom} className="!h-2.5 !w-2.5 !border-[#23784F] !bg-[#111111]" />
 
       {/* Table Header */}
       <div className="flex items-center justify-between gap-2 border-b border-[#262626] bg-[#171717] px-3 py-2">
@@ -70,6 +78,29 @@ function TableNode({ data }: NodeProps<Node<TableNodeData>>) {
 
 const nodeTypes = { tableNode: TableNode };
 
+function estimateNodeHeight(table: TableSchema): number {
+  const visibleCols = Math.min(table.columns.length, 14);
+  const extraRow = table.columns.length > 14 ? 24 : 0;
+  return 44 + visibleCols * 26 + extraRow + 16;
+}
+
+function getBestHandles(
+  sourcePos: { x: number; y: number },
+  targetPos: { x: number; y: number }
+): { sourceHandle: string; targetHandle: string } {
+  const dx = targetPos.x - sourcePos.x;
+  const dy = targetPos.y - sourcePos.y;
+
+  if (Math.abs(dx) >= Math.abs(dy)) {
+    return dx >= 0
+      ? { sourceHandle: 'right-source', targetHandle: 'left-target' }
+      : { sourceHandle: 'left-source', targetHandle: 'right-target' };
+  }
+  return dy >= 0
+    ? { sourceHandle: 'bottom-source', targetHandle: 'top-target' }
+    : { sourceHandle: 'top-source', targetHandle: 'bottom-target' };
+}
+
 export function SchemaVisualizer({
   tables,
   databaseName,
@@ -77,23 +108,90 @@ export function SchemaVisualizer({
   tables: TableSchema[];
   databaseName?: string;
 }) {
-  const { nodes, edges } = useMemo(() => {
-    const cols = Math.max(1, Math.ceil(Math.sqrt(tables.length)));
-    const xGap = 330;
-    const yGap = 280;
-
-    const builtNodes: Node<TableNodeData>[] = tables.map((table, index) => {
-      const colIdx = index % cols;
-      const rowIdx = Math.floor(index / cols);
-      return {
-        id: table.name,
-        type: 'tableNode',
-        position: { x: 40 + colIdx * xGap, y: 40 + rowIdx * yGap },
-        data: { table },
-      };
-    });
-
+  const { layoutNodes, layoutEdges } = useMemo(() => {
     const tableNameSet = new Set(tables.map((t) => t.name));
+    const deps = new Map<string, string[]>();
+
+    for (const table of tables) {
+      const refs: string[] = [];
+      for (const col of table.columns) {
+        if (col.references) {
+          const refObj = col.references as unknown;
+          const targetTable =
+            typeof refObj === 'string'
+              ? refObj.split('.')[0]
+              : typeof refObj === 'object' && refObj !== null && 'table' in refObj
+              ? String((refObj as { table: string }).table)
+              : '';
+          if (targetTable && tableNameSet.has(targetTable) && targetTable !== table.name) {
+            refs.push(targetTable);
+          }
+        }
+      }
+      deps.set(table.name, refs);
+    }
+
+    // Compute topological layer (referenced tables on the left, referencing tables to the right)
+    const layerCache = new Map<string, number>();
+    const visiting = new Set<string>();
+
+    const getLayer = (name: string): number => {
+      if (layerCache.has(name)) return layerCache.get(name)!;
+      if (visiting.has(name)) return 0; // break cycles
+      visiting.add(name);
+      const refs = deps.get(name) ?? [];
+      const layer = refs.length === 0 ? 0 : Math.max(...refs.map(getLayer)) + 1;
+      visiting.delete(name);
+      layerCache.set(name, layer);
+      return layer;
+    };
+
+    const layers = new Map<number, TableSchema[]>();
+    for (const table of tables) {
+      const layer = getLayer(table.name);
+      const group = layers.get(layer) ?? [];
+      group.push(table);
+      layers.set(layer, group);
+    }
+
+    const xGap = 420;
+    const yGap = 80;
+    const sortedLayerKeys = Array.from(layers.keys()).sort((a, b) => a - b);
+
+    // Compute total height of each layer to vertically center them
+    const layerHeights = new Map<number, number>();
+    let maxLayerHeight = 0;
+    for (const key of sortedLayerKeys) {
+      const group = layers.get(key)!;
+      const totalH =
+        group.reduce((sum, t) => sum + estimateNodeHeight(t), 0) +
+        Math.max(0, group.length - 1) * yGap;
+      layerHeights.set(key, totalH);
+      if (totalH > maxLayerHeight) maxLayerHeight = totalH;
+    }
+
+    const posMap = new Map<string, { x: number; y: number }>();
+    const builtNodes: Node<TableNodeData>[] = [];
+
+    for (const key of sortedLayerKeys) {
+      const group = layers.get(key)!;
+      const layerH = layerHeights.get(key)!;
+      let currentY = 40 + (maxLayerHeight - layerH) / 2;
+      const x = 60 + key * xGap;
+
+      for (const table of group) {
+        const pos = { x, y: currentY };
+        posMap.set(table.name, pos);
+        builtNodes.push({
+          id: table.name,
+          type: 'tableNode',
+          position: pos,
+          data: { table },
+        });
+        currentY += estimateNodeHeight(table) + yGap;
+      }
+    }
+
     const builtEdges: Edge[] = [];
 
     for (const table of tables) {
@@ -114,15 +212,24 @@ export function SchemaVisualizer({
               : targetTable;
 
           if (targetTable && tableNameSet.has(targetTable) && targetTable !== table.name) {
+            const sourcePos = posMap.get(table.name) ?? { x: 0, y: 0 };
+            const targetPos = posMap.get(targetTable) ?? { x: 0, y: 0 };
+            const { sourceHandle, targetHandle } = getBestHandles(sourcePos, targetPos);
+
             builtEdges.push({
               id: `${table.name}.${col.name}->${refLabel}`,
               source: table.name,
               target: targetTable,
+              sourceHandle,
+              targetHandle,
+              type: 'smoothstep',
               label: col.name,
               animated: true,
               style: { stroke: '#23784F', strokeWidth: 1.5 },
               labelStyle: { fill: '#A1A1AA', fontSize: 10, fontFamily: 'monospace' },
-              labelBgStyle: { fill: '#111111', fillOpacity: 0.85 },
+              labelBgStyle: { fill: '#111111', fillOpacity: 0.9 },
+              labelBgPadding: [6, 3],
+              labelBgBorderRadius: 4,
               markerEnd: { type: MarkerType.ArrowClosed, color: '#23784F' },
             });
           }
@@ -130,8 +237,16 @@ export function SchemaVisualizer({
       }
     }
 
-    return { nodes: builtNodes, edges: builtEdges };
+    return { layoutNodes: builtNodes, layoutEdges: builtEdges };
   }, [tables]);
+
+  const [nodes, setNodes, onNodesChange] = useNodesState(layoutNodes);
+  const [edges, setEdges, onEdgesChange] = useEdgesState(layoutEdges);
+
+  useEffect(() => {
+    setNodes(layoutNodes);
+    setEdges(layoutEdges);
+  }, [layoutNodes, layoutEdges, setNodes, setEdges]);
 
   const isConnected = Boolean(databaseName);
 
@@ -165,6 +280,8 @@ export function SchemaVisualizer({
       <ReactFlow
         nodes={nodes}
         edges={edges}
+        onNodesChange={onNodesChange}
+        onEdgesChange={onEdgesChange}
         nodeTypes={nodeTypes}
         fitView
         fitViewOptions={{ padding: 0.2 }}
