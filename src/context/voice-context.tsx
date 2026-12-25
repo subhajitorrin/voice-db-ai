@@ -64,6 +64,9 @@ interface VoiceContextValue {
   liveActivity: LiveWorkspaceActivity | null;
   setLiveActivity: React.Dispatch<React.SetStateAction<LiveWorkspaceActivity | null>>;
   backgroundJobs: BackgroundJob[];
+  audioInputs: MediaDeviceInfo[];
+  selectedMicId: string;
+  selectMic: (deviceId: string) => Promise<void>;
   activeConvId: string;
   setActiveConvId: React.Dispatch<React.SetStateAction<string>>;
   toggleVoiceSession: () => void;
@@ -93,6 +96,35 @@ export function VoiceProvider({ children }: { children: React.ReactNode }) {
   const [sessionActive, setSessionActive] = useState(false);
   const [livekitConnected, setLivekitConnected] = useState(false);
   const [backgroundJobs, setBackgroundJobs] = useState<BackgroundJob[]>([]);
+  const [audioInputs, setAudioInputs] = useState<MediaDeviceInfo[]>([]);
+  const [selectedMicId, setSelectedMicId] = useState<string>('');
+  const dismissedJobIdsRef = useRef<Set<number>>(new Set());
+
+  useEffect(() => {
+    if (typeof navigator === 'undefined' || !navigator.mediaDevices?.enumerateDevices) return;
+    const loadDevices = async () => {
+      try {
+        const devices = await navigator.mediaDevices.enumerateDevices();
+        const mics = devices.filter((d) => d.kind === 'audioinput');
+        setAudioInputs(mics);
+        if (mics.length > 0 && !selectedMicId) {
+          setSelectedMicId(mics[0].deviceId);
+        }
+      } catch {
+        // ignore permission/device errors
+      }
+    };
+    loadDevices();
+    navigator.mediaDevices.addEventListener('devicechange', loadDevices);
+    return () => navigator.mediaDevices.removeEventListener('devicechange', loadDevices);
+  }, [selectedMicId]);
+
+  const selectMic = async (deviceId: string) => {
+    setSelectedMicId(deviceId);
+    if (livekitRoomRef.current) {
+      await livekitRoomRef.current.switchActiveDevice('audioinput', deviceId).catch(() => {});
+    }
+  };
   const [orbState, setOrbState] = useState<VoiceOrbState>('idle');
   const [durationSec, setDurationSec] = useState(0);
   const [responseLatencyMs, setResponseLatencyMs] = useState<number | null>(null);
@@ -691,14 +723,16 @@ export function VoiceProvider({ children }: { children: React.ReactNode }) {
           } else if (ev.type === 'background_jobs') {
             const jobs = (ev as unknown as { jobs?: BackgroundJob[] }).jobs;
             if (Array.isArray(jobs)) {
-              setBackgroundJobs(jobs);
-              const completedIds = jobs.filter((j) => j.status === 'completed').map((j) => j.id);
-              if (completedIds.length > 0) {
-                setTimeout(() => {
-                  setBackgroundJobs((prev) =>
-                    prev.filter((j) => !completedIds.includes(j.id) || j.status !== 'completed')
-                  );
-                }, 3000);
+              const visibleJobs = jobs.filter((j) => !dismissedJobIdsRef.current.has(j.id));
+              setBackgroundJobs(visibleJobs);
+              for (const job of visibleJobs) {
+                if (job.status === 'completed' || job.status === 'failed') {
+                  const delay = job.status === 'completed' ? 3000 : 5000;
+                  dismissedJobIdsRef.current.add(job.id);
+                  setTimeout(() => {
+                    setBackgroundJobs((prev) => prev.filter((p) => p.id !== job.id));
+                  }, delay);
+                }
               }
             }
           } else if (ev.type === 'agent_state') {
@@ -1064,6 +1098,9 @@ export function VoiceProvider({ children }: { children: React.ReactNode }) {
     liveActivity,
     setLiveActivity,
     backgroundJobs,
+    audioInputs,
+    selectedMicId,
+    selectMic,
     activeConvId,
     setActiveConvId,
     toggleVoiceSession,

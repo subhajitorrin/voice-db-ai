@@ -56,6 +56,9 @@ export default function VoiceAssistantPage() {
     liveActivity,
     setLiveActivity,
     backgroundJobs,
+    audioInputs,
+    selectedMicId,
+    selectMic,
     activeConvId,
     setActiveConvId,
     toggleVoiceSession,
@@ -303,7 +306,7 @@ export default function VoiceAssistantPage() {
         )}
 
         {/* Fixed 5-Dots Voice Visualizer & Simple Toggle */}
-        <div className="flex flex-1 items-center justify-center">
+        <div className="flex flex-1 flex-col items-center justify-center">
           <VoiceOrb
             sessionActive={sessionActive}
             state={orbState}
@@ -317,6 +320,22 @@ export default function VoiceAssistantPage() {
             onToggleMute={() => setAudioOutputEnabled(!audioOutputEnabled)}
             className="w-full"
           />
+          {audioInputs.length > 0 && (
+            <div className="mt-2 flex items-center justify-center">
+              <select
+                value={selectedMicId}
+                onChange={(e) => selectMic(e.target.value)}
+                aria-label="Select microphone"
+                className="max-w-[240px] truncate rounded-lg border border-[#262626] bg-[#111111] px-2.5 py-1 text-[11px] text-[#A1A1AA] focus:border-[#404040] focus:outline-none"
+              >
+                {audioInputs.map((mic, i) => (
+                  <option key={mic.deviceId || i} value={mic.deviceId}>
+                    {mic.label || `Microphone ${i + 1}`}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
         </div>
 
         {/* Chat Input Box */}
