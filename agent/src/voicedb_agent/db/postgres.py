@@ -1,3 +1,8 @@
+# ---------------------------------------------------------------------------
+# PostgreSQL Runner (Python / psycopg3)
+# Executes AST-validated SQL with connection pooling, statement_timeout,
+# and SET TRANSACTION READ ONLY enforcement.
+# ---------------------------------------------------------------------------
 import asyncio
 from datetime import date, datetime
 from decimal import Decimal

@@ -36,6 +36,11 @@ from voicedb_agent.voice.prompts import VOICE_AGENT_INSTRUCTIONS
 logger = logging.getLogger("voicedb.agent")
 
 
+# ---------------------------------------------------------------------------
+# 1. AI Assistant & Database Tools
+# Defines the LLM's persona and the 4 tools it can call (list tables, inspect
+# columns, run guarded SQL, and trigger CSV exports), plus non-blocking filler audio.
+# ---------------------------------------------------------------------------
 class VoiceDBAssistant(Agent):
     """Real-time LiveKit voice agent delegating SQL tasks to LangGraph."""
 
@@ -55,6 +60,7 @@ class VoiceDBAssistant(Agent):
         self._filler_cache = filler_cache
         self._speech_cooldown = SpeechCooldown(min_interval_sec=3.2)
 
+    # Play filler audio without blocking the main LLM/DB turn
     def _say_nonblocking(self, session: AgentSession, text: str) -> Any:
         """Speak a short natural update without adding it to chat history."""
         audio_iter = self._filler_cache.get_audio_iter(text) if self._filler_cache else None
@@ -62,6 +68,7 @@ class VoiceDBAssistant(Agent):
             return session.say(text, audio=audio_iter, add_to_chat_ctx=False, allow_interruptions=True)
         return session.say(text, add_to_chat_ctx=False, allow_interruptions=True)
 
+    # Package DB URL, read-only flag, and LiveKit room for tool execution
     def _build_tool_runtime(self, context: RunContext):
         async def emit(event_type: str, payload: dict[str, Any]) -> None:
             await publish_ui_event(self._room, event_type, payload)
@@ -116,6 +123,7 @@ class VoiceDBAssistant(Agent):
         return emit, _filler_source, tool_map
 
     @function_tool()
+    # Tool 1: List all tables in the connected PostgreSQL database
     async def get_schema_tables(self, context: RunContext) -> str:
         """List all available PostgreSQL tables and their approximate row counts."""
         if not self.connection_url:
@@ -124,6 +132,7 @@ class VoiceDBAssistant(Agent):
         return await tool_map["get_schema_tables"].ainvoke({})
 
     @function_tool()
+    # Tool 2: Inspect columns and types for selected tables
     async def get_table_fields_tool(self, context: RunContext, table_names: list[str]) -> str:
         """Get column names, data types, and foreign-key relationships for specific PostgreSQL tables."""
         if not self.connection_url:
@@ -133,6 +142,7 @@ class VoiceDBAssistant(Agent):
             return await tool_map["get_table_fields_tool"].ainvoke({"table_names": table_names})
 
     @function_tool()
+    # Tool 3: Trigger a CSV download on the Next.js frontend
     async def export_csv(self, context: RunContext, filename: str = "query-results.csv") -> str:
         """Download the latest query results as a CSV file on the user's screen."""
         write_agent_log("AGENT_FUNCTION_CALL", {"function": "export_csv", "filename": filename})
@@ -140,6 +150,7 @@ class VoiceDBAssistant(Agent):
         return "Triggered CSV download for the latest query results on the user's screen."
 
     @function_tool()
+    # Tool 4: Validate SQL via sqlglot guardrails and execute on PostgreSQL
     async def run_sql_query(self, context: RunContext, sql: str, fetch_all: bool = False) -> str:
         """Validate a PostgreSQL query via AST guardrails and execute it safely. Keep fetch_all=False for general browsing/SELECT * (server-side pagination handles large tables)."""
         write_agent_log(
@@ -154,6 +165,10 @@ class VoiceDBAssistant(Agent):
             return await tool_map["run_sql_query"].ainvoke({"sql": sql, "fetch_all": fetch_all})
 
 
+# ---------------------------------------------------------------------------
+# 2. Participant Metadata Helper
+# Reads the active PostgreSQL URL and Read-Only flag from the browser's LiveKit metadata.
+# ---------------------------------------------------------------------------
 def _extract_participant_config(participant: rtc.RemoteParticipant | None) -> tuple[str, bool]:
     connection_url = settings.database_url
     read_only = settings.read_only_mode
@@ -171,6 +186,11 @@ def _extract_participant_config(participant: rtc.RemoteParticipant | None) -> tu
     return connection_url, read_only
 
 
+# ---------------------------------------------------------------------------
+# 3. LiveKit Room Entrypoint
+# Runs when a user joins a room: starts Silero VAD + Deepgram STT + GPT-4o-mini
+# + local Piper TTS, and hooks up room events & UI Data Channel commands.
+# ---------------------------------------------------------------------------
 async def entrypoint(ctx: JobContext) -> None:
     await ctx.connect()
     participant = await ctx.wait_for_participant()
@@ -212,6 +232,7 @@ async def entrypoint(ctx: JobContext) -> None:
         filler_cache=filler_cache,
     )
 
+    # Wire up the real-time voice pipeline: VAD -> STT -> LLM -> Local TTS
     session = AgentSession(
         vad=silero.VAD.load(),
         stt=deepgram.STT(
@@ -239,6 +260,7 @@ async def entrypoint(ctx: JobContext) -> None:
     )
 
     @session.on("user_input_transcribed")
+    # Log user speech transcripts
     def _on_user_transcribed(ev: Any) -> None:
         transcript = getattr(ev, "transcript", "")
         is_final = bool(getattr(ev, "is_final", False))
@@ -256,6 +278,7 @@ async def entrypoint(ctx: JobContext) -> None:
         )
 
     @session.on("agent_state_changed")
+    # Broadcast agent state (listening/thinking/speaking) to the UI Voice Orb
     def _on_agent_state(ev: Any) -> None:
         old_state = str(getattr(ev, "old_state", ""))
         new_state = str(getattr(ev, "new_state", "listening"))
@@ -266,6 +289,7 @@ async def entrypoint(ctx: JobContext) -> None:
         )
 
     @session.on("conversation_item_added")
+    # Sync conversation items to telemetry
     def _on_item_added(ev: Any) -> None:
         item = getattr(ev, "item", None)
         if not item:
@@ -286,6 +310,7 @@ async def entrypoint(ctx: JobContext) -> None:
             )
 
     @session.on("function_tools_executed")
+    # Log executed tool calls
     def _on_tools_executed(ev: Any) -> None:
         calls = getattr(ev, "function_calls", []) or []
         outputs = getattr(ev, "function_call_outputs", []) or []
@@ -306,6 +331,7 @@ async def entrypoint(ctx: JobContext) -> None:
         write_agent_log("SESSION_END", {"room": ctx.room.name})
 
     @ctx.room.on("data_received")
+    # Handle JSON commands from the Next.js UI (text queries, delete approvals, DB switches)
     def _on_data_received(packet: rtc.DataPacket) -> None:
         if packet.topic != "voicedb.commands":
             return
@@ -340,6 +366,10 @@ async def entrypoint(ctx: JobContext) -> None:
     )
 
 
+# ---------------------------------------------------------------------------
+# 4. Worker CLI Entrypoint
+# Starts the LiveKit worker process and registers it with the LiveKit server.
+# ---------------------------------------------------------------------------
 def run_worker() -> None:
     cli.run_app(WorkerOptions(entrypoint_fnc=entrypoint))
 

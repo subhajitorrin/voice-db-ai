@@ -1,3 +1,7 @@
+// ---------------------------------------------------------------------------
+// LiveKit Room Token API
+// Validates required AI/LiveKit env vars and mints an HS256 JWT for the browser.
+// ---------------------------------------------------------------------------
 import crypto from 'crypto';
 import { NextResponse } from 'next/server';
 

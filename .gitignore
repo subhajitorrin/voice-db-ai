@@ -50,4 +50,5 @@ agent/.env
 agent/*.egg-info/
 logs/
 voicedb-debug.log
+conversation.md
 test

@@ -1,3 +1,8 @@
+// ---------------------------------------------------------------------------
+// Voice Context (Browser LiveKit WebRTC + Data Channel Hub)
+// Manages microphone audio, LiveKit room connection, live UI activity state,
+// typed text queries, and human-in-the-loop delete approvals.
+// ---------------------------------------------------------------------------
 'use client';
 
 import React, {

@@ -1,3 +1,8 @@
+# ---------------------------------------------------------------------------
+# LangChain SQL Tools
+# Wraps schema discovery, guarded SQL execution, and delete-approval hooks
+# as structured @tool functions for the LangGraph / LiveKit agent.
+# ---------------------------------------------------------------------------
 import asyncio
 import json
 import re

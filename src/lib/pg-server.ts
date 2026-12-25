@@ -1,3 +1,8 @@
+// ---------------------------------------------------------------------------
+// PostgreSQL Server Pool (Next.js / node-postgres)
+// Manages reusable pg.Pool connections for paginated table queries and
+// constant-memory streaming CSV exports.
+// ---------------------------------------------------------------------------
 import { Client, Pool } from 'pg';
 import type { SSLMode } from '@/types';
 

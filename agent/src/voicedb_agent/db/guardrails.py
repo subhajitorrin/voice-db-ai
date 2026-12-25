@@ -1,3 +1,8 @@
+# ---------------------------------------------------------------------------
+# AST-Level SQL Guardrails (sqlglot)
+# Blocks multi-statement injections, privileged commands, and enforces
+# Read-Only mode or human-in-the-loop previews for destructive queries.
+# ---------------------------------------------------------------------------
 from dataclasses import dataclass
 import sqlglot
 from sqlglot import exp

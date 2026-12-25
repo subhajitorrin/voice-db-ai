@@ -1,3 +1,7 @@
+# ---------------------------------------------------------------------------
+# LangGraph SQL Agent Workflow
+# Coordinates GPT-4o-mini reasoning with PostgreSQL tools & approval hooks.
+# ---------------------------------------------------------------------------
 import json
 from langchain_core.messages import HumanMessage, SystemMessage
 from langchain_openai import ChatOpenAI

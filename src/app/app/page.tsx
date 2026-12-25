@@ -1,3 +1,8 @@
+// ---------------------------------------------------------------------------
+// Main VoiceDB Workspace Page (/app)
+// Split-pane UI: Voice Orb & chat on the left, live Schema Visualizer and
+// paginated Query Results / CSV export on the right.
+// ---------------------------------------------------------------------------
 'use client';
 
 import React, { useCallback, useMemo, useState } from 'react';
