@@ -36,11 +36,14 @@ export function VoiceOrb({
   const [hasGreeted, setHasGreeted] = useState(false);
 
   useEffect(() => {
-    if (!sessionActive) {
-      setHasGreeted(false);
-    } else if (state === 'speaking' || state === 'listening') {
-      setHasGreeted(true);
-    }
+    const t = setTimeout(() => {
+      if (!sessionActive) {
+        setHasGreeted(false);
+      } else if (state === 'speaking' || state === 'listening') {
+        setHasGreeted(true);
+      }
+    }, 0);
+    return () => clearTimeout(t);
   }, [sessionActive, state]);
 
   const isInitializing = sessionActive && !hasGreeted && state === 'processing';

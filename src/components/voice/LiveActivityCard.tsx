@@ -57,10 +57,11 @@ export function LiveActivityCard({
 
   useEffect(() => {
     if (activity.phase !== 'thinking') return;
-    setThinkingStep(0);
+    const t0 = setTimeout(() => setThinkingStep(0), 0);
     const t1 = setTimeout(() => setThinkingStep((prev) => Math.max(prev, 1)), 400);
     const t2 = setTimeout(() => setThinkingStep((prev) => Math.max(prev, 2)), 950);
     return () => {
+      clearTimeout(t0);
       clearTimeout(t1);
       clearTimeout(t2);
     };
@@ -69,14 +70,17 @@ export function LiveActivityCard({
   // Animate table rows drawing in
   useEffect(() => {
     if (stage < 2 || !isBusy) {
-      setDrawnRows(0);
-      return;
+      const t0 = setTimeout(() => setDrawnRows(0), 0);
+      return () => clearTimeout(t0);
     }
-    setDrawnRows(1);
+    const t0 = setTimeout(() => setDrawnRows(1), 0);
     const timer = setInterval(() => {
       setDrawnRows((prev) => (prev < 4 ? prev + 1 : prev));
     }, 260);
-    return () => clearInterval(timer);
+    return () => {
+      clearTimeout(t0);
+      clearInterval(timer);
+    };
   }, [stage, isBusy]);
 
   // Smooth Julia cursor movement

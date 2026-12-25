@@ -66,9 +66,12 @@ export function VoiceGreetingAnimation({
   const currentStep = queue[stepIndex] ?? 'paused';
 
   useEffect(() => {
-    setStepIndex(0);
-    setCursorArrived(false);
-    setCursorClicking(false);
+    const t = setTimeout(() => {
+      setStepIndex(0);
+      setCursorArrived(false);
+      setCursorClicking(false);
+    }, 0);
+    return () => clearTimeout(t);
   }, [queue]);
 
   useEffect(() => {

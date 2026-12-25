@@ -1,17 +1,13 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import {
   Download,
   Lock,
   LockOpen,
-  Mic,
-  MicOff,
   RefreshCw,
   RotateCcw,
   Send,
-  Volume2,
-  VolumeX,
 } from 'lucide-react';
 import { useApp } from '@/context/app-context';
 import { useVoice } from '@/context/voice-context';
@@ -117,7 +113,7 @@ export default function VoiceAssistantPage() {
       return liveActivity.results;
     }
     return latestResultMsg?.results ?? null;
-  }, [liveActivity?.results, latestResultMsg?.results]);
+  }, [liveActivity, latestResultMsg]);
 
   const lastSwitchedResultRef = React.useRef<string | null>(null);
 
@@ -132,26 +128,19 @@ export default function VoiceAssistantPage() {
     if (key && key !== lastSwitchedResultRef.current) {
       lastSwitchedResultRef.current = key;
       const activeSql = hasLive ? liveActivity?.sql : latestResultMsg?.sql;
-      if (activeSql && /^\s*(CREATE|ALTER|DROP)\b/i.test(activeSql)) {
-        setRightView('schema');
-      } else {
-        setRightView('data');
-        setDataPage(1);
-      }
+      const timer = setTimeout(() => {
+        if (activeSql && /^\s*(CREATE|ALTER|DROP)\b/i.test(activeSql)) {
+          setRightView('schema');
+        } else {
+          setRightView('data');
+          setDataPage(1);
+        }
+      }, 0);
+      return () => clearTimeout(timer);
     }
   }, [latestResultMsg?.id, latestResultMsg?.sql, liveActivity?.results, liveActivity?.sql, liveActivity?.updatedAt]);
 
-  React.useEffect(() => {
-    const onExportCsv = () => {
-      if (latestResultMsg) {
-        handleExportMessage(latestResultMsg);
-      }
-    };
-    window.addEventListener('voicedb:export-csv', onExportCsv);
-    return () => window.removeEventListener('voicedb:export-csv', onExportCsv);
-  }, [latestResultMsg]);
-
-  const handleExportMessage = async (msg: AssistantMessage) => {
+  const handleExportMessage = useCallback(async (msg: AssistantMessage) => {
     if (!msg.results) return;
     const filename = `voicedb_results_${new Date().toISOString().slice(0, 10)}.csv`;
     const isSelect = Boolean(msg.sql && /^\s*(SELECT|WITH)\b/i.test(msg.sql));
@@ -197,7 +186,17 @@ export default function VoiceAssistantPage() {
       'text/csv;charset=utf-8;'
     );
     pushToast({ title: `Downloaded ${filename}`, variant: 'success' });
-  };
+  }, [activeDatabase, pushToast]);
+
+  React.useEffect(() => {
+    const onExportCsv = () => {
+      if (latestResultMsg) {
+        handleExportMessage(latestResultMsg);
+      }
+    };
+    window.addEventListener('voicedb:export-csv', onExportCsv);
+    return () => window.removeEventListener('voicedb:export-csv', onExportCsv);
+  }, [latestResultMsg, handleExportMessage]);
 
   const onSubmitText = (e: React.FormEvent) => {
     e.preventDefault();

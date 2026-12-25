@@ -63,8 +63,17 @@ export async function POST(req: Request) {
       sizeLabel,
     });
   } catch (err) {
-    const message = err instanceof Error ? err.message : 'Failed to connect to PostgreSQL.';
-    return NextResponse.json({ ok: false, error: message }, { status: 400 });
+    let message = err instanceof Error ? err.message : '';
+    if (!message && err && typeof err === 'object' && 'errors' in err && Array.isArray((err as { errors: unknown[] }).errors)) {
+      const first = (err as { errors: unknown[] }).errors[0];
+      if (first instanceof Error && first.message) {
+        message = first.message;
+      }
+    }
+    return NextResponse.json(
+      { ok: false, error: message || 'Failed to connect to PostgreSQL.' },
+      { status: 400 }
+    );
   } finally {
     if (client) {
       await client.end().catch(() => {});

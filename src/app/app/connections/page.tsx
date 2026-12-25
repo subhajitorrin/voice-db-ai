@@ -55,7 +55,7 @@ export default function ConnectionsPage() {
     setTesting(false);
 
     if (!res.ok) {
-      setTestFeedback({ ok: false, msg: res.error ?? 'Connection failed.' });
+      setTestFeedback({ ok: false, msg: res.error || 'Connection failed.' });
       return;
     }
 

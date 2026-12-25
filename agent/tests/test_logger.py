@@ -4,7 +4,6 @@ from voicedb_agent.telemetry import logger as telemetry_logger
 
 def test_write_agent_log_creates_timestamped_json_line(tmp_path, monkeypatch):
     log_file = tmp_path / "voicedb-agent.log"
-    monkeypatch.setattr(telemetry_logger, "LOG_DIR", tmp_path)
     monkeypatch.setattr(telemetry_logger, "AGENT_LOG_FILE", log_file)
 
     telemetry_logger.write_agent_log("USER_SPOKE", {"text": "Show top customers"})

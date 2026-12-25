@@ -147,7 +147,7 @@ export default function HomePage() {
     setError(null);
     const trimmed = connUrl.trim();
     if (!trimmed) {
-      window.open(GITHUB_URL, '_blank', 'noopener,noreferrer');
+      router.push('/app');
       return;
     }
 
@@ -245,15 +245,13 @@ export default function HomePage() {
               <GitHubIcon className="h-3.5 w-3.5" />
               <span className="hidden sm:inline">Star on GitHub</span>
             </a>
-            <a
-              href={GITHUB_URL}
-              target="_blank"
-              rel="noopener noreferrer"
+            <Link
+              href="/app"
               className="inline-flex items-center gap-1.5 rounded-lg bg-[#1A5F3D] px-3.5 py-2 text-xs font-medium text-white hover:bg-[#23784F] transition-colors"
             >
               Open Workspace
               <ArrowRight className="h-3.5 w-3.5" />
-            </a>
+            </Link>
           </div>
         </header>
 
