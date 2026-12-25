@@ -97,7 +97,7 @@ async def seed_table_in_batches(
     table_name: str,
     count: int,
     *,
-    batch_size: int = 250,
+    batch_size: int = 25,
     on_progress: Callable[[int, int], Awaitable[None]] | None = None,
 ) -> int:
     """Insert `count` realistic rows into `table_name` in batches without blocking."""
