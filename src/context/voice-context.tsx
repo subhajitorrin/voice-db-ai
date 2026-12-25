@@ -38,6 +38,16 @@ export interface PendingApprovalState {
   previewResults?: QueryResultSet | null;
 }
 
+export interface BackgroundJob {
+  id: number;
+  table: string;
+  status: 'running' | 'completed' | 'failed';
+  done: number;
+  total: number;
+  pct: number;
+  error?: string;
+}
+
 interface VoiceContextValue {
   sessionActive: boolean;
   livekitConnected: boolean;
@@ -53,6 +63,7 @@ interface VoiceContextValue {
   setPendingApproval: React.Dispatch<React.SetStateAction<PendingApprovalState | null>>;
   liveActivity: LiveWorkspaceActivity | null;
   setLiveActivity: React.Dispatch<React.SetStateAction<LiveWorkspaceActivity | null>>;
+  backgroundJobs: BackgroundJob[];
   activeConvId: string;
   setActiveConvId: React.Dispatch<React.SetStateAction<string>>;
   toggleVoiceSession: () => void;
@@ -81,6 +92,7 @@ export function VoiceProvider({ children }: { children: React.ReactNode }) {
   const [activeConvId, setActiveConvId] = useState<string>(conversations[0]?.id ?? '');
   const [sessionActive, setSessionActive] = useState(false);
   const [livekitConnected, setLivekitConnected] = useState(false);
+  const [backgroundJobs, setBackgroundJobs] = useState<BackgroundJob[]>([]);
   const [orbState, setOrbState] = useState<VoiceOrbState>('idle');
   const [durationSec, setDurationSec] = useState(0);
   const [responseLatencyMs, setResponseLatencyMs] = useState<number | null>(null);
@@ -672,6 +684,11 @@ export function VoiceProvider({ children }: { children: React.ReactNode }) {
                 })
               );
             }
+          } else if (ev.type === 'background_jobs') {
+            const jobs = (ev as unknown as { jobs?: BackgroundJob[] }).jobs;
+            if (Array.isArray(jobs)) {
+              setBackgroundJobs(jobs);
+            }
           } else if (ev.type === 'agent_state') {
             if (ev.state === 'speaking') {
               if (thinkingStartRef.current !== null) {
@@ -1034,6 +1051,7 @@ export function VoiceProvider({ children }: { children: React.ReactNode }) {
     setPendingApproval,
     liveActivity,
     setLiveActivity,
+    backgroundJobs,
     activeConvId,
     setActiveConvId,
     toggleVoiceSession,

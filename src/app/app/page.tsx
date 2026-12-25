@@ -55,6 +55,7 @@ export default function VoiceAssistantPage() {
     setPendingApproval,
     liveActivity,
     setLiveActivity,
+    backgroundJobs,
     activeConvId,
     setActiveConvId,
     toggleVoiceSession,
@@ -252,27 +253,47 @@ export default function VoiceAssistantPage() {
                 )}
                 <span>{securitySettings.readOnlyMode ? 'Read-Only' : 'Read + Write'}</span>
               </button>
-
-              <span
-                title="Last response latency"
-                aria-hidden={!(sessionActive && orbState === 'speaking' && responseLatencyMs !== null)}
-                className={cn(
-                  'inline-flex items-center rounded-full border border-[#23784F]/50 bg-[#23784F]/15 px-2.5 py-0.5 text-[10px] font-mono text-[#67B98B] transition-opacity duration-150',
-                  sessionActive && orbState === 'speaking' && responseLatencyMs !== null
-                    ? 'opacity-100'
-                    : 'opacity-0 pointer-events-none'
-                )}
-              >
-                Latency:{' '}
-                {responseLatencyMs !== null
-                  ? responseLatencyMs >= 1000
-                    ? `${(responseLatencyMs / 1000).toFixed(1)}s`
-                    : `${responseLatencyMs}ms`
-                  : '0ms'}
-              </span>
             </div>
           </div>
         </div>
+        {backgroundJobs.length > 0 && (
+          <div className="w-full space-y-1.5 pt-2">
+            {backgroundJobs.map((job) => (
+              <div
+                key={job.id}
+                className="w-full rounded-lg border border-[#262626] bg-[#111111] px-3.5 py-2.5 text-xs"
+              >
+                <div className="flex items-center justify-between gap-3">
+                  <span className="truncate font-medium text-white">
+                    Background Job {job.id}: {job.table}
+                  </span>
+                  <span
+                    className={cn(
+                      'shrink-0 whitespace-nowrap rounded-full px-2.5 py-0.5 text-[10px] font-medium',
+                      job.status === 'running' && 'bg-blue-500/15 text-blue-400',
+                      job.status === 'completed' && 'bg-emerald-500/15 text-emerald-400',
+                      job.status === 'failed' && 'bg-red-500/15 text-red-400'
+                    )}
+                  >
+                    {job.status === 'running'
+                      ? `${job.done.toLocaleString()}/${job.total.toLocaleString()} (${job.pct}%)`
+                      : job.status === 'completed'
+                      ? `Done (${job.done.toLocaleString()})`
+                      : 'Failed'}
+                  </span>
+                </div>
+                {job.status === 'running' && (
+                  <div className="mt-1.5 h-1 w-full overflow-hidden rounded-full bg-[#262626]">
+                    <div
+                      className="h-full bg-blue-500 transition-all duration-300"
+                      style={{ width: `${job.pct}%` }}
+                    />
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
 
         {/* Fixed 5-Dots Voice Visualizer & Simple Toggle */}
         <div className="flex flex-1 items-center justify-center">

@@ -20,6 +20,8 @@ from livekit.plugins import deepgram, openai, silero
 # Import config first so .env / ../.env are loaded into os.environ before plugin init
 from voicedb_agent.config import settings
 from voicedb_agent.db.schema import list_tables
+from voicedb_agent.db.seeder import seed_table_in_batches
+from voicedb_agent.db.schema import list_tables
 from voicedb_agent.telemetry.logger import write_agent_log
 from voicedb_agent.tools.sql_tools import build_sql_tools
 from voicedb_agent.voice.events import publish_ui_event
@@ -55,6 +57,7 @@ class VoiceDBAssistant(Agent):
         self._room = room
         self.connection_url = connection_url
         self.read_only = read_only
+        self._seed_jobs: dict[str, dict[str, Any]] = {}
         self.pending_approvals: dict[str, asyncio.Future[bool]] = {}
         self._approval_lock = asyncio.Lock()
         self._filler_cache = filler_cache
@@ -164,6 +167,58 @@ class VoiceDBAssistant(Agent):
         async with context.with_filler(filler_source, delay=0.35, interval=5.0, max_steps=3):
             return await tool_map["run_sql_query"].ainvoke({"sql": sql, "fetch_all": fetch_all})
 
+    @function_tool()
+    # Tool 5: Background bulk seeder for realistic test data (e.g. 100,000 rows)
+    async def seed_table_data(self, context: RunContext, table_name: str, count: int) -> str:
+        """Use this tool whenever the user asks to insert, add, populate, generate, or seed multiple realistic/dummy/test rows (e.g., 10 to 100,000+ rows like 'insert 1 lakh customers' or 'add 500 books') into ANY PostgreSQL table. Runs in the background with live progress updates."""
+        write_agent_log("AGENT_FUNCTION_CALL", {"function": "seed_table_data", "table": table_name, "count": count})
+        if not self.connection_url:
+            return "No PostgreSQL connection URL is configured yet. Ask the user to connect one."
+        if self.read_only:
+            return "Read-Only mode is enabled. Please turn off Read-Only mode in the UI to seed data."
+
+        room = self._room
+        session = context.session
+        conn_url = self.connection_url
+
+        async def _background_seed() -> None:
+            job_id = len(self._seed_jobs) + 1
+            self._seed_jobs[table_name] = {"id": job_id, "table": table_name, "status": "running", "done": 0, "total": count, "pct": 0}
+            await publish_ui_event(room, "background_jobs", {"jobs": list(self._seed_jobs.values())})
+
+            async def _on_progress(done: int, total: int) -> None:
+                pct = int((done / total) * 100) if total else 100
+                self._seed_jobs[table_name] = {"id": job_id, "table": table_name, "status": "running", "done": done, "total": total, "pct": pct}
+                await publish_ui_event(room, "background_jobs", {"jobs": list(self._seed_jobs.values())})
+
+            try:
+                inserted = await seed_table_in_batches(conn_url, table_name, count, on_progress=_on_progress)
+                self._seed_jobs[table_name] = {"id": job_id, "table": table_name, "status": "completed", "done": inserted, "total": count, "pct": 100}
+                await publish_ui_event(room, "background_jobs", {"jobs": list(self._seed_jobs.values())})
+                self._say_nonblocking(session, f"Finished seeding {inserted:,} realistic rows into {table_name}.")
+            except Exception as exc:
+                self._seed_jobs[table_name] = {"id": job_id, "table": table_name, "status": "failed", "done": 0, "total": count, "pct": 0, "error": str(exc)}
+                write_agent_log("SEED_ERROR", {"table": table_name, "error": str(exc)})
+                await publish_ui_event(room, "background_jobs", {"jobs": list(self._seed_jobs.values())})
+                self._say_nonblocking(session, f"Background seeding into {table_name} failed: {exc}")
+
+        asyncio.create_task(_background_seed())
+        return f"Started seeding {count:,} realistic rows into {table_name} in the background. I'll notify you as soon as it finishes."
+
+    @function_tool()
+    # Tool 6: Check real-time progress of background seeding jobs
+    async def get_background_job_status(self, context: RunContext, table_name: str = "") -> str:
+        """Check the real-time progress of any running or completed background data seeding jobs."""
+        if not self._seed_jobs:
+            return "No background seeding jobs have been started in this session."
+        if table_name and table_name in self._seed_jobs:
+            j = self._seed_jobs[table_name]
+            return f"Table '{table_name}': status={j['status']}, inserted={j['done']:,}/{j['total']:,} ({j['pct']}%)."
+        return "; ".join(
+            f"Table '{t}': status={j['status']}, inserted={j['done']:,}/{j['total']:,} ({j['pct']}%)"
+            for t, j in self._seed_jobs.items()
+        )
+
 
 # ---------------------------------------------------------------------------
 # 2. Participant Metadata Helper
@@ -231,6 +286,10 @@ async def entrypoint(ctx: JobContext) -> None:
         read_only=read_only,
         filler_cache=filler_cache,
     )
+
+    # Pre-warm PostgreSQL connection pool & schema cache in the background on room join
+    if connection_url:
+        asyncio.create_task(asyncio.to_thread(list_tables, connection_url))
 
     # Wire up the real-time voice pipeline: VAD -> STT -> LLM -> Local TTS
     session = AgentSession(
