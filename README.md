@@ -153,6 +153,51 @@ pnpm run lint && pnpm exec next typegen && pnpm exec tsc --noEmit && pnpm exec n
 
 ---
 
+## Engineering Trade-offs & Architecture Decisions
+
+| Decision | Why This Approach | Trade-off Accepted |
+| :--- | :--- | :--- |
+| **`sqlglot` AST Parsing + `SET TRANSACTION READ ONLY` over Regexes** | Regex-based SQL filters are easily bypassed by comments, CTEs, or nested statements. Parsing every query into a PostgreSQL AST with `sqlglot` reliably blocks multi-statement injections, `GRANT`/DDL when disallowed, and enforces `LIMIT` on unbounded `SELECT`s—backed by database-level `SET TRANSACTION READ ONLY` and `statement_timeout`. | Slight CPU overhead per query for AST parsing (sub-millisecond in practice) and dependency on `sqlglot` supporting target Postgres syntax. |
+| **Local Piper TTS + Pre-Cached Fillers over Cloud TTS** | Cloud TTS adds network round-trip latency on every turn. Running **Piper TTS** (`en_US-kristin-medium.onnx`) locally in the Python worker eliminates external TTS network hops, while pre-cached filler audio masks LLM/DB thinking time so voice responses feel immediate. | Higher memory footprint in the Python worker container (~100–200 MB for the ONNX model) compared to a stateless cloud API call. |
+| **100-Row LiveKit Data Channel Cap + `/api/db/export-csv` Streaming** | WebRTC Data Channels are optimized for low-latency control/preview messages, not multi-megabyte result sets. Capping voice/UI previews at 100 rows keeps voice latency sub-second, while `/api/db/query-page` (50-row pagination) and `/api/db/export-csv` (`ReadableStream` in 1,000-row batches) handle 100k+ rows in constant memory. | Full dataset exports require a secondary HTTP request to Next.js rather than arriving over the same WebRTC channel. |
+
+---
+
+## Technologies Used & Why
+
+### Real-Time Voice & AI Pipeline
+| Technology | Why It Is Used |
+| :--- | :--- |
+| **LiveKit** | WebRTC real-time audio streaming and low-latency Data Channel events between the browser and the Python voice worker. |
+| **Silero VAD** | Local Voice Activity Detection to detect when the user starts/stops speaking and avoid sending silence to STT. |
+| **Deepgram** | Fast, accurate Speech-to-Text (STT) transcription of user voice commands. |
+| **OpenAI `gpt-4o-mini`** | The reasoning engine that converts natural language into SQL, selects tools, and summarizes results. |
+| **Piper TTS** | Local Text-to-Speech (`en_US-kristin-medium.onnx`)—eliminates cloud TTS network latency and pairs with pre-cached filler audio. |
+| **LangChain** | Wraps database operations (`@tool`) so the LLM can invoke structured SQL and schema tools. |
+| **LangGraph** | Controls the stateful multi-step AI workflow (tool calling, retries, and human-in-the-loop approval). |
+
+### Database & SQL Safety
+| Technology | Why It Is Used |
+| :--- | :--- |
+| **PostgreSQL** | Target relational database for user data, schema introspection, and transactional safety. |
+| **SQLGlot** | Parses generated SQL into an Abstract Syntax Tree (AST) to block multi-statement injections, `GRANT`/DDL when disallowed, and enforce `LIMIT`s. |
+| **Psycopg3** | High-performance async/sync PostgreSQL driver and connection pool for the Python voice agent. |
+| **`node-postgres` (`pg`)** | PostgreSQL driver and connection pool for Next.js API routes (paginated queries and streaming CSV exports). |
+
+### Frontend, Visualization & Infrastructure
+| Technology | Why It Is Used |
+| :--- | :--- |
+| **Next.js 16** | Full-stack React framework (App Router, Turbopack) powering both the UI and HTTP API routes (`/api/db/*`, `/api/livekit/token`). |
+| **React 19** | Component-based UI for the live voice workspace, results panel, and state management. |
+| **TypeScript** | End-to-end type safety across UI components, contexts, and API payloads. |
+| **Tailwind CSS 4** | Utility-first styling for the dark-mode workspace UI. |
+| **React Flow (`@xyflow/react`)** | Interactive node-and-edge graph for visualizing PostgreSQL tables and foreign-key relationships. |
+| **Monaco Editor** | VS Code-grade SQL editor for writing, inspecting, and running custom queries. |
+| **Recharts** | Data visualization for rendering query results as charts. |
+| **Docker & Docker Compose** | Containerizes and orchestrates `livekit`, `agent`, and `web` so the full stack runs consistently anywhere. |
+
+---
+
 ## Project Structure
 
 ```text
