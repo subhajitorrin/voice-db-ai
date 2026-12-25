@@ -16,6 +16,7 @@ from openai import AsyncOpenAI
 import psycopg
 
 from voicedb_agent.config import settings
+from voicedb_agent.db.postgres import _acquire_connection, _release_connection
 from voicedb_agent.telemetry.logger import write_agent_log
 
 FIRST_NAMES = [
@@ -56,8 +57,11 @@ def _generate_value(
     allowed_checks: dict[str, list[str]],
     llm_pools: dict[str, list[str]] | None = None,
     max_len: int | None = None,
+    fk_pools: dict[str, list[Any]] | None = None,
 ) -> Any:
     """Generate a realistic value for a column, appending row_idx to avoid duplicates."""
+    if fk_pools and col_name in fk_pools and fk_pools[col_name]:
+        return fk_pools[col_name][row_idx % len(fk_pools[col_name])]
     if col_name in allowed_checks:
         return random.choice(allowed_checks[col_name])
 
@@ -99,12 +103,14 @@ async def seed_table_in_batches(
     *,
     batch_size: int = 25,
     on_progress: Callable[[int, int], Awaitable[None]] | None = None,
+    cancel_event: asyncio.Event | None = None,
 ) -> int:
     """Insert `count` realistic rows into `table_name` in batches without blocking."""
     safe_table = re.sub(r"[^a-zA-Z0-9_]", "", table_name)
 
-    def _inspect_and_seed() -> tuple[list[dict[str, Any]], dict[str, list[str]], int]:
-        with psycopg.connect(connection_url, connect_timeout=10) as conn:
+    def _inspect_and_seed() -> tuple[list[dict[str, Any]], dict[str, list[str]], dict[str, list[Any]], int]:
+        conn = _acquire_connection(connection_url)
+        try:
             with conn.cursor() as cur:
                 # 1. Inspect columns
                 cur.execute(
@@ -116,16 +122,18 @@ async def seed_table_in_batches(
                     """,
                     (safe_table,),
                 )
-                cols = [
-                    {
-                        "name": r[0],
-                        "type": r[1],
-                        "nullable": r[2] == "YES",
-                        "default": r[3],
-                        "max_len": r[4],
-                    }
-                    for r in cur.fetchall()
-                ]
+                cols = []
+                for r in cur.fetchall():
+                    vals = list(r.values()) if isinstance(r, dict) else r
+                    cols.append(
+                        {
+                            "name": vals[0],
+                            "type": vals[1],
+                            "nullable": vals[2] == "YES",
+                            "default": vals[3],
+                            "max_len": vals[4],
+                        }
+                    )
 
                 # 2. Inspect CHECK constraints (e.g. customers_tier_check)
                 cur.execute(
@@ -138,19 +146,50 @@ async def seed_table_in_batches(
                     (safe_table,),
                 )
                 allowed_checks: dict[str, list[str]] = {}
-                for (cdef,) in cur.fetchall():
+                for r in cur.fetchall():
+                    cdef = list(r.values())[0] if isinstance(r, dict) else r[0]
                     allowed_checks.update(_parse_check_allowed_values(cdef))
 
-                # 3. Find current MAX(id) if an 'id' column exists
+                # 3. Inspect FOREIGN KEY constraints and fetch real parent IDs
+                cur.execute(
+                    """
+                    SELECT a.attname AS col_name, ft.relname AS ref_table, fa.attname AS ref_col
+                    FROM pg_constraint c
+                    JOIN pg_class t ON c.conrelid = t.oid
+                    JOIN pg_attribute a ON a.attrelid = t.oid AND a.attnum = ANY(c.conkey)
+                    JOIN pg_class ft ON c.confrelid = ft.oid
+                    JOIN pg_attribute fa ON fa.attrelid = ft.oid AND fa.attnum = ANY(c.confkey)
+                    WHERE t.relname = %s AND c.contype = 'f'
+                    """,
+                    (safe_table,),
+                )
+                fk_pools: dict[str, list[Any]] = {}
+                for r in cur.fetchall():
+                    vals = list(r.values()) if isinstance(r, dict) else r
+                    if len(vals) < 3:
+                        continue
+                    col_n, ref_tbl, ref_col = vals[0], vals[1], vals[2]
+                    cur.execute(f"SELECT {ref_col} FROM {ref_tbl} LIMIT 500")
+                    ids = [list(x.values())[0] if isinstance(x, dict) else x[0] for x in cur.fetchall()]
+                    if not ids:
+                        raise ValueError(
+                            f"Table '{safe_table}' depends on '{ref_tbl}' ({col_n} -> {ref_tbl}.{ref_col}), which currently has 0 rows. Please seed '{ref_tbl}' first."
+                        )
+                    fk_pools[col_n] = ids
+
+                # 4. Find current MAX(id) if an 'id' column exists
                 start_id = 1
                 if any(c["name"] == "id" for c in cols):
                     cur.execute(f"SELECT COALESCE(MAX(id), 0) + 1 FROM {safe_table}")
-                    start_id = int(cur.fetchone()[0])
+                    row = cur.fetchone()
+                    start_id = int(list(row.values())[0] if isinstance(row, dict) else row[0])
 
-                return cols, allowed_checks, start_id
+                return cols, allowed_checks, fk_pools, start_id
+        finally:
+            _release_connection(connection_url, conn)
 
     write_agent_log("SEED_STEP", {"stage": "inspect_start", "table": safe_table, "count": count})
-    cols, allowed_checks, start_id = await asyncio.to_thread(_inspect_and_seed)
+    cols, allowed_checks, fk_pools, start_id = await asyncio.to_thread(_inspect_and_seed)
     write_agent_log("SEED_STEP", {"stage": "inspect_done", "table": safe_table, "cols": len(cols), "start_id": start_id})
     if not cols:
         raise ValueError(f"Table '{safe_table}' not found in public schema.")
@@ -194,35 +233,73 @@ async def seed_table_in_batches(
     copy_sql = f"COPY {safe_table} ({col_names}) FROM STDIN"
 
     inserted = 0
-    while inserted < count:
-        current_batch = min(batch_size, count - inserted)
-        rows = []
-        for i in range(current_batch):
-            idx = start_id + inserted + i
-            row = []
-            for c in insert_cols:
-                if c["name"] == "id":
-                    row.append(idx)
-                else:
-                    val = _generate_value(c["name"], c["type"], idx, allowed_checks, llm_pools, c.get("max_len"))
-                    if isinstance(val, str) and c.get("max_len"):
-                        val = val[: c["max_len"]]
-                    row.append(val)
-            rows.append(tuple(row))
+    conn = await asyncio.to_thread(_acquire_connection, connection_url)
+    try:
+        while inserted < count:
+            if cancel_event and cancel_event.is_set():
+                # Revert rows inserted by this cancelled job
+                def _revert() -> None:
+                    with conn.cursor() as cur:
+                        if any(c["name"] == "id" for c in cols):
+                            cur.execute(f"DELETE FROM {safe_table} WHERE id >= %s", (start_id,))
+                    conn.commit()
+                await asyncio.to_thread(_revert)
+                return inserted
+            current_batch = min(batch_size, count - inserted)
+            rows = []
+            for i in range(current_batch):
+                idx = start_id + inserted + i
+                row = []
+                for c in insert_cols:
+                    if c["name"] == "id":
+                        row.append(idx)
+                    else:
+                        val = _generate_value(c["name"], c["type"], idx, allowed_checks, llm_pools, c.get("max_len"), fk_pools)
+                        if isinstance(val, str) and c.get("max_len"):
+                            val = val[: c["max_len"]]
+                        row.append(val)
+                rows.append(tuple(row))
 
-        def _exec_batch(batch_rows: list[tuple[Any, ...]]) -> None:
-            with psycopg.connect(connection_url, connect_timeout=10) as conn:
-                with conn.cursor() as cur:
-                    with cur.copy(copy_sql) as copy:
-                        for r in batch_rows:
-                            copy.write_row(r)
-                conn.commit()
+            def _exec_batch(batch_rows: list[tuple[Any, ...]]) -> None:
+                try:
+                    with conn.cursor() as cur:
+                        with cur.copy(copy_sql) as copy:
+                            for r in batch_rows:
+                                copy.write_row(r)
+                    conn.commit()
+                except psycopg.errors.UniqueViolation:
+                    conn.rollback()
+                    with conn.cursor() as cur:
+                        next_id = 1
+                        if any(c["name"] == "id" for c in cols):
+                            cur.execute(f"SELECT COALESCE(MAX(id), 0) + 1 FROM {safe_table}")
+                            row = cur.fetchone()
+                            next_id = int(list(row.values())[0] if isinstance(row, dict) else row[0])
+                        healed_rows = []
+                        for offset in range(len(batch_rows)):
+                            new_idx = next_id + offset
+                            healed_row = []
+                            for c in insert_cols:
+                                if c["name"] == "id":
+                                    healed_row.append(new_idx)
+                                else:
+                                    val = _generate_value(c["name"], c["type"], new_idx, allowed_checks, llm_pools, c.get("max_len"), fk_pools)
+                                    if isinstance(val, str) and c.get("max_len"):
+                                        val = val[: c["max_len"]]
+                                    healed_row.append(val)
+                            healed_rows.append(tuple(healed_row))
+                        with cur.copy(copy_sql) as copy:
+                            for r in healed_rows:
+                                copy.write_row(r)
+                    conn.commit()
 
-        await asyncio.to_thread(_exec_batch, rows)
-        inserted += current_batch
-        write_agent_log("SEED_STEP", {"stage": "batch_done", "table": safe_table, "inserted": inserted, "total": count})
-        if on_progress:
-            await on_progress(inserted, count)
+            await asyncio.to_thread(_exec_batch, rows)
+            inserted += current_batch
+            write_agent_log("SEED_STEP", {"stage": "batch_done", "table": safe_table, "inserted": inserted, "total": count})
+            if on_progress:
+                await on_progress(inserted, count)
+    finally:
+        await asyncio.to_thread(_release_connection, connection_url, conn)
 
     write_agent_log("SEED_COMPLETE", {"table": safe_table, "inserted": inserted})
     return inserted

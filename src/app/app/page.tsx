@@ -200,9 +200,16 @@ export default function VoiceAssistantPage() {
         handleExportMessage(latestResultMsg);
       }
     };
+    const onRefreshSchema = () => {
+      refreshActiveSchema();
+    };
     window.addEventListener('voicedb:export-csv', onExportCsv);
-    return () => window.removeEventListener('voicedb:export-csv', onExportCsv);
-  }, [latestResultMsg, handleExportMessage]);
+    window.addEventListener('voicedb:refresh-schema', onRefreshSchema);
+    return () => {
+      window.removeEventListener('voicedb:export-csv', onExportCsv);
+      window.removeEventListener('voicedb:refresh-schema', onRefreshSchema);
+    };
+  }, [latestResultMsg, handleExportMessage, refreshActiveSchema]);
 
   const onSubmitText = (e: React.FormEvent) => {
     e.preventDefault();

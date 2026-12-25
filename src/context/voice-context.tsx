@@ -684,10 +684,22 @@ export function VoiceProvider({ children }: { children: React.ReactNode }) {
                 })
               );
             }
+          } else if (ev.type === 'refresh_schema') {
+            if (typeof window !== 'undefined') {
+              window.dispatchEvent(new CustomEvent('voicedb:refresh-schema'));
+            }
           } else if (ev.type === 'background_jobs') {
             const jobs = (ev as unknown as { jobs?: BackgroundJob[] }).jobs;
             if (Array.isArray(jobs)) {
               setBackgroundJobs(jobs);
+              const completedIds = jobs.filter((j) => j.status === 'completed').map((j) => j.id);
+              if (completedIds.length > 0) {
+                setTimeout(() => {
+                  setBackgroundJobs((prev) =>
+                    prev.filter((j) => !completedIds.includes(j.id) || j.status !== 'completed')
+                  );
+                }, 3000);
+              }
             }
           } else if (ev.type === 'agent_state') {
             if (ev.state === 'speaking') {

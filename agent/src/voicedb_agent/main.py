@@ -58,6 +58,8 @@ class VoiceDBAssistant(Agent):
         self.connection_url = connection_url
         self.read_only = read_only
         self._seed_jobs: dict[str, dict[str, Any]] = {}
+        self._seed_cancel_events: dict[str, asyncio.Event] = {}
+        self._seed_tasks: dict[str, asyncio.Task[None]] = {}
         self.pending_approvals: dict[str, asyncio.Future[bool]] = {}
         self._approval_lock = asyncio.Lock()
         self._filler_cache = filler_cache
@@ -164,8 +166,26 @@ class VoiceDBAssistant(Agent):
             return "No PostgreSQL connection URL is configured yet. Ask the user to connect one."
         emit, filler_source, tool_map = self._build_tool_runtime(context)
         await emit("agent_state", {"state": "processing", "phase": "Running SQL query..."})
+        is_destructive = sql.lstrip().upper().startswith(("DELETE", "DROP", "TRUNCATE"))
+        job_key = f"op-{len(self._seed_jobs) + 1}" if is_destructive else None
+        if job_key:
+            job_id = len(self._seed_jobs) + 1
+            self._seed_jobs[job_key] = {"id": job_id, "table": sql.split()[0].upper(), "status": "running", "done": 0, "total": 1, "pct": 0}
+            await publish_ui_event(self._room, "background_jobs", {"jobs": list(self._seed_jobs.values())})
+
         async with context.with_filler(filler_source, delay=0.35, interval=5.0, max_steps=3):
-            return await tool_map["run_sql_query"].ainvoke({"sql": sql, "fetch_all": fetch_all})
+            result = await tool_map["run_sql_query"].ainvoke({"sql": sql, "fetch_all": fetch_all})
+
+        if job_key:
+            self._seed_jobs[job_key]["status"] = "completed"
+            self._seed_jobs[job_key]["done"] = 1
+            self._seed_jobs[job_key]["pct"] = 100
+            await publish_ui_event(self._room, "background_jobs", {"jobs": list(self._seed_jobs.values())})
+
+        if sql.lstrip().upper().startswith(("INSERT", "UPDATE", "DELETE", "CREATE", "ALTER", "DROP", "TRUNCATE")):
+            await publish_ui_event(self._room, "refresh_schema", {})
+
+        return result
 
     @function_tool()
     # Tool 5: Background bulk seeder for realistic test data (e.g. 100,000 rows)
@@ -181,6 +201,19 @@ class VoiceDBAssistant(Agent):
         session = context.session
         conn_url = self.connection_url
 
+        # If a job is already running for this table, cancel & revert it before starting the new one
+        prev_task = self._seed_tasks.get(table_name)
+        if prev_task and not prev_task.done():
+            if table_name in self._seed_cancel_events:
+                self._seed_cancel_events[table_name].set()
+            try:
+                await asyncio.wait_for(prev_task, timeout=5.0)
+            except Exception:
+                prev_task.cancel()
+
+        cancel_event = asyncio.Event()
+        self._seed_cancel_events[table_name] = cancel_event
+
         async def _background_seed() -> None:
             job_id = len(self._seed_jobs) + 1
             self._seed_jobs[table_name] = {"id": job_id, "table": table_name, "status": "running", "done": 0, "total": count, "pct": 0}
@@ -192,17 +225,23 @@ class VoiceDBAssistant(Agent):
                 await publish_ui_event(room, "background_jobs", {"jobs": list(self._seed_jobs.values())})
 
             try:
-                inserted = await seed_table_in_batches(conn_url, table_name, count, on_progress=_on_progress)
+                inserted = await seed_table_in_batches(
+                    conn_url, table_name, count, on_progress=_on_progress, cancel_event=cancel_event
+                )
+                if cancel_event.is_set():
+                    return
                 self._seed_jobs[table_name] = {"id": job_id, "table": table_name, "status": "completed", "done": inserted, "total": count, "pct": 100}
                 await publish_ui_event(room, "background_jobs", {"jobs": list(self._seed_jobs.values())})
+                await publish_ui_event(room, "refresh_schema", {})
                 self._say_nonblocking(session, f"Finished seeding {inserted:,} realistic rows into {table_name}.")
             except Exception as exc:
+                import traceback
                 self._seed_jobs[table_name] = {"id": job_id, "table": table_name, "status": "failed", "done": 0, "total": count, "pct": 0, "error": str(exc)}
-                write_agent_log("SEED_ERROR", {"table": table_name, "error": str(exc)})
+                write_agent_log("SEED_ERROR", {"table": table_name, "error": str(exc), "trace": traceback.format_exc()})
                 await publish_ui_event(room, "background_jobs", {"jobs": list(self._seed_jobs.values())})
                 self._say_nonblocking(session, f"Background seeding into {table_name} failed: {exc}")
 
-        asyncio.create_task(_background_seed())
+        self._seed_tasks[table_name] = asyncio.create_task(_background_seed())
         return f"Started seeding {count:,} realistic rows into {table_name} in the background. I'll notify you as soon as it finishes."
 
     @function_tool()
@@ -430,6 +469,9 @@ async def entrypoint(ctx: JobContext) -> None:
 # Starts the LiveKit worker process and registers it with the LiveKit server.
 # ---------------------------------------------------------------------------
 def run_worker() -> None:
+    if getattr(settings, "database_url", None):
+        import threading
+        threading.Thread(target=list_tables, args=(settings.database_url,), daemon=True).start()
     cli.run_app(WorkerOptions(entrypoint_fnc=entrypoint))
 
 
