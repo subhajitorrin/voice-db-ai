@@ -56,11 +56,15 @@ Non-technical teams wait hours or days for simple SQL reports, while engineers l
 flowchart TD
     User["1. User Speaks\n(Next.js 16 Browser)"] -->|"WebRTC Audio"| LK["2. LiveKit Server\n(Real-Time Transport)"]
     LK -->|"Audio Stream"| VAD["3. Silero VAD\n(Detects Speech End)"]
-    VAD -->|"Speech Audio"| STT["4. Deepgram STT\n(Speech-to-Text)"]
-    STT -->|"Text Question"| AI["5. LangGraph + LangChain\n(OpenAI gpt-4o-mini\ngenerates SQL)"]
-    AI -->|"Calls Tool"| Tools["6. LangChain Tools\n(get_schema_tables,\nget_table_fields_tool,\nrun_sql_query)"]
-    Tools -->|"SQL Query"| Guard["7. Safety Guardrails\n(sqlglot AST + Delete/DDL Approval)"]
-    Guard -->|"Safe SQL"| DB[("8. PostgreSQL\n(psycopg3)")]
+    VAD -->|"Speech Audio"| STT["4. Deepgram STT (nova-3)\n(Speech-to-Text)"]
+    STT -->|"Text Question"| AI["5. LangGraph + LangChain\n(OpenAI gpt-4o-mini)"]
+    AI -->|"Needs schema? (optional)"| SchemaTools["5a. LangChain Tools\n(get_schema_tables,\nget_table_fields_tool,\nrun_sql_query)"]
+    SchemaTools -->|"Table & FK Metadata"| AI
+    AI -->|"Generates SQL & calls"| RunTool["6. run_sql_query Tool"]
+    RunTool -->|"Parses SQL"| AST["7. sqlglot AST Guardrail\n(Blocks injections, enforces Read-Only)"]
+    AST -->|"Safe Query (SELECT, etc.)"| DB[("8. PostgreSQL\n(psycopg3)")]
+    AST -->|"Destructive (DELETE / DROP / TRUNCATE)"| Approve["7a. Waits for Human Approval\n(via LiveKit Data Channel)"]
+    Approve -->|"User Approves"| DB
     DB -->|"Query Results"| AI
     AI -->|"Summary Text"| TTS["9. Local Piper TTS\n(Text-to-Speech)"]
     TTS -->|"Voice Answer"| LK
