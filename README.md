@@ -57,7 +57,9 @@ flowchart TD
     User["1. User Speaks\n(Next.js 16 Browser)"] -->|"WebRTC Audio"| LK["2. LiveKit Server\n(Real-Time Transport)"]
     LK -->|"Audio Stream"| VAD["3. Silero VAD\n(Detects Speech End)"]
     VAD -->|"Speech Audio"| STT["4. Deepgram STT (nova-3)\n(Speech-to-Text)"]
-    STT -->|"Text Question"| AI["5. LangGraph + LangChain\n(OpenAI gpt-4o-mini)"]
+    STT -->|"Text Question"| InputGuard["4a. Pre-Agent Input Guardrail\n(Prompt-Injection & Topic Gate)"]
+    InputGuard -->|"Off-topic / Injection"| TTS
+    InputGuard -->|"Valid DB Question"| AI["5. LangGraph + LangChain\n(OpenAI gpt-4o-mini)"]
     AI -->|"Needs schema? (optional)"| SchemaTools["5a. LangChain Tools\n(get_schema_tables,\nget_table_fields_tool,\nrun_sql_query)"]
     SchemaTools -->|"Table & FK Metadata"| AI
     AI -->|"Generates SQL & calls"| RunTool["6. run_sql_query Tool"]
