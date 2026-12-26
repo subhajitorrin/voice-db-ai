@@ -64,6 +64,24 @@ flowchart LR
     NextAPI <-->|"SQL / Schema"| PG
 ```
 
+### End-to-End Request Flow (Interview Walkthrough)
+
+1. **Voice / Text Input (Browser → LiveKit):**
+   * The user speaks or types in the **Next.js 16 + React 19** UI (`livekit-client`). Audio streams over **WebRTC** to the **LiveKit Server**.
+2. **Speech-to-Text (LiveKit → Python Agent):**
+   * The **Python LiveKit Agents** worker uses **Silero VAD** to detect speech endpoints and **Deepgram STT** to transcribe speech into text.
+3. **Agent Reasoning (LangGraph + LangChain + OpenAI):**
+   * The question enters a **LangGraph** `StateGraph` (`SqlAgentState`), which runs a ReAct tool-calling loop with **OpenAI `gpt-4o-mini`** (`langchain-openai` `ChatOpenAI`) and **LangChain** `@tool` functions (`get_schema_tables`, `get_table_fields_tool`, `run_sql_query`).
+4. **SQL Guardrails & Execution (`sqlglot` + `psycopg3`):**
+   * Every generated SQL query is parsed into an AST using **`sqlglot`** to block multi-statement injections and privileged commands, and to enforce `SET TRANSACTION READ ONLY` when Read-Only mode is on.
+   * Safe queries execute against **PostgreSQL** via **`psycopg3`** connection pooling with `statement_timeout`.
+   * Destructive queries (`DELETE`, `DROP`, `TRUNCATE`) pause, run a `SELECT ... LIMIT 25` preview + foreign-key check, and wait for explicit UI confirmation over the LiveKit Data Channel.
+5. **Response & Voice Output (Piper TTS + UI):**
+   * Query results (capped at 100 rows for low latency) are sent back to the browser over the **LiveKit Data Channel** to render tables, **Recharts** visualizations, **Monaco Editor** SQL, and **`@xyflow/react`** schema graphs.
+   * Simultaneously, the agent's spoken summary is synthesized locally with **Piper TTS** and streamed back to the user over WebRTC.
+6. **Large Data & Exports (Next.js API → PostgreSQL):**
+   * Browsing large result sets uses **Next.js API Routes** (`pg` Pool) for server-side `LIMIT`/`OFFSET` pagination (`/api/db/query-page`) and constant-memory `ReadableStream` CSV exports (`/api/db/export-csv`).
+
 ---
 
 ## Tech Stack
