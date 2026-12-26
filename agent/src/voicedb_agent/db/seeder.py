@@ -205,9 +205,13 @@ async def seed_table_in_batches(
         and c["name"] not in allowed_checks
         and any(t in c["type"] for t in ("char", "text", "varchar"))
     ]
-    if text_cols and settings.openai_api_key:
+    if text_cols and settings.openrouter_api_key:
         try:
-            client = AsyncOpenAI(api_key=settings.openai_api_key, timeout=8.0)
+            client = AsyncOpenAI(
+                api_key=settings.openrouter_api_key,
+                base_url=settings.openrouter_base_url,
+                timeout=8.0,
+            )
             resp = await client.chat.completions.create(
                 model=settings.openai_model,
                 response_format={"type": "json_object"},

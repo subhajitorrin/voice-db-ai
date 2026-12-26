@@ -9,6 +9,7 @@ from langchain_core.messages import HumanMessage, SystemMessage
 from langchain_openai import ChatOpenAI
 
 from voicedb_agent.config import settings
+from voicedb_agent.graph.jev_client import jev_decide
 from voicedb_agent.telemetry.logger import write_agent_log
 
 OFF_TOPIC_RESPONSE = "I can only help with PostgreSQL queries and schema questions."
@@ -38,7 +39,8 @@ def _get_classifier_llm() -> ChatOpenAI:
     if _classifier_llm is None:
         _classifier_llm = ChatOpenAI(
             model=settings.openai_model,
-            api_key=settings.openai_api_key,
+            api_key=settings.openrouter_api_key,
+            base_url=settings.openrouter_base_url,
             temperature=0.0,
             max_tokens=3,
         )
@@ -87,7 +89,36 @@ async def check_input_guardrail(question: str) -> InputGuardrailResult:
     if _DB_INTENT_KEYWORDS.search(sanitized):
         return InputGuardrailResult(allowed=True, sanitized_text=sanitized, reason="keyword_match")
 
-    # Ambiguous input: run a cheap single-token intent check.
+    # Ambiguous input: prefer Jev (System One Noul decision) if OpenRouter key is set,
+    # otherwise fall back to a cheap single-token ChatOpenAI check.
+    if settings.openrouter_api_key:
+        jev_resp = await jev_decide(
+            state={"user_message": sanitized},
+            questions={
+                "is_db_question": {
+                    "type": "noul",
+                    "criteria": (
+                        "The user is asking to query, inspect, modify, or understand "
+                        "a PostgreSQL database, its tables, schema, or data."
+                    ),
+                }
+            },
+        )
+        if jev_resp and "is_db_question" in jev_resp:
+            prob = float(jev_resp["is_db_question"].get("probability", 1.0))
+            if prob < 0.5:
+                write_agent_log(
+                    "INPUT_GUARDRAIL_BLOCKED",
+                    {"reason": "off_topic_jev", "probability": prob, "question": sanitized},
+                )
+                return InputGuardrailResult(
+                    allowed=False,
+                    sanitized_text=sanitized,
+                    rejection_message=OFF_TOPIC_RESPONSE,
+                    reason="off_topic_jev",
+                )
+            return InputGuardrailResult(allowed=True, sanitized_text=sanitized, reason="jev_allow")
+
     try:
         llm = _get_classifier_llm()
         resp = await llm.ainvoke(

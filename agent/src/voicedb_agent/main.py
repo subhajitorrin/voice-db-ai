@@ -1,6 +1,7 @@
 import asyncio
 import json
 import logging
+import os
 from typing import Any
 
 from livekit import rtc
@@ -19,6 +20,9 @@ from livekit.plugins import deepgram, openai, silero
 
 # Import config first so .env / ../.env are loaded into os.environ before plugin init
 from voicedb_agent.config import settings
+if settings.openrouter_api_key and not os.environ.get("OPENAI_API_KEY"):
+    os.environ["OPENAI_API_KEY"] = settings.openrouter_api_key
+    os.environ.setdefault("OPENAI_BASE_URL", settings.openrouter_base_url)
 from voicedb_agent.db.schema import list_tables
 from voicedb_agent.db.seeder import seed_table_in_batches
 from voicedb_agent.db.schema import list_tables
@@ -343,6 +347,8 @@ async def entrypoint(ctx: JobContext) -> None:
         ),
         llm=openai.LLM(
             model=settings.openai_model,
+            api_key=settings.openrouter_api_key,
+            base_url=settings.openrouter_base_url,
             timeout=60.0,
             max_retries=2,
         ),

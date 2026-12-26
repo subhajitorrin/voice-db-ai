@@ -7,6 +7,7 @@ import { Code2, Database, Mic, Table2, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { BrandLogo } from '@/components/ui/BrandLogo';
 import { DatabaseSelector } from '@/components/ui/DatabaseSelector';
+import { ServiceStatusDots } from '@/components/ServiceStatusDots';
 
 const NAV_ITEMS = [
   { href: '/app', label: 'Voice Assistant', icon: Mic, exact: true },
@@ -70,6 +71,9 @@ export function Sidebar({
             </Link>
           );
         })}
+        <div className="pt-3">
+          <ServiceStatusDots />
+        </div>
       </nav>
     </div>
   );

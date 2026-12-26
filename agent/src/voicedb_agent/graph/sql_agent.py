@@ -11,6 +11,7 @@ from langgraph.prebuilt import ToolNode, tools_condition
 from voicedb_agent.config import settings
 from voicedb_agent.db.schema import list_tables
 from voicedb_agent.graph.input_guardrail import check_input_guardrail
+from voicedb_agent.graph.jev_client import jev_decide
 from voicedb_agent.graph.state import SqlAgentState
 from voicedb_agent.telemetry.logger import write_agent_log
 from voicedb_agent.tools.sql_tools import ApprovalRequester, EventEmitter, build_sql_tools
@@ -26,7 +27,8 @@ def _get_llm() -> ChatOpenAI:
     if llm is None:
         llm = ChatOpenAI(
             model=model,
-            api_key=settings.openai_api_key,
+            api_key=settings.openrouter_api_key,
+            base_url=settings.openrouter_base_url,
             temperature=0.1,
         )
         _llm_cache[model] = llm
@@ -117,5 +119,23 @@ async def run_sql_question(
     final_state = await graph.ainvoke({"messages": [HumanMessage(content=question)]})
     last_message = final_state["messages"][-1]
     answer = str(last_message.content)
+
+    # Optional Jev result verification: check if the answer addresses the user's question.
+    if settings.openrouter_api_key:
+        jev_resp = await jev_decide(
+            state={"user_question": question, "agent_answer": answer},
+            questions={
+                "answers_question": {
+                    "type": "noul",
+                    "criteria": "The agent_answer directly and accurately addresses the user_question based on database results.",
+                }
+            },
+        )
+        if jev_resp and "answers_question" in jev_resp:
+            prob = float(jev_resp["answers_question"].get("probability", 1.0))
+            write_agent_log("JEV_VERIFICATION", {"question": question, "probability": prob})
+            if prob < 0.5:
+                answer += " (Note: Please double-check the generated SQL in the editor to verify this result.)"
+
     write_agent_log("LANGGRAPH_COMPLETE", {"question": question, "answer": answer})
     return answer

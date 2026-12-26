@@ -75,7 +75,7 @@ async function callGpt4oMini(
   jsonMode = true,
   temperature = 0.3
 ): Promise<string> {
-  const res = await fetch('https://api.openai.com/v1/chat/completions', {
+  const res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -103,11 +103,11 @@ async function callGpt4oMini(
 export async function POST(req: Request) {
   let client;
   try {
-    const apiKey = process.env.OPENAI_API_KEY?.trim();
+    const apiKey = process.env.OPENROUTER_API_KEY?.trim() || process.env.OPENAI_API_KEY?.trim();
     if (!apiKey) {
-      await writeServerLog('AI_CONFIG_ERROR', { error: 'OPENAI_API_KEY missing in .env' });
+      await writeServerLog('AI_CONFIG_ERROR', { error: 'OPENROUTER_API_KEY missing in .env' });
       return NextResponse.json(
-        { error: 'OPENAI_API_KEY is not configured in .env' },
+        { error: 'OPENROUTER_API_KEY is not configured in .env' },
         { status: 500 }
       );
     }

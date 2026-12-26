@@ -25,7 +25,11 @@ class AgentSettings(BaseSettings):
     livekit_api_secret: str = Field(default="")
 
     openai_api_key: str = Field(default="")
-    openai_model: str = Field(default="gpt-4o-mini")
+    openai_model: str = Field(default="openai/gpt-4o-mini")
+
+    openrouter_api_key: str = Field(default="")
+    openrouter_base_url: str = Field(default="https://openrouter.ai/api/v1")
+    jev_model: str = Field(default="typesafe/jev-1.14")
 
     deepgram_api_key: str = Field(default="")
     deepgram_model: str = Field(default="nova-3")

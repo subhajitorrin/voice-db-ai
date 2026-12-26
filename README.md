@@ -57,9 +57,9 @@ flowchart TD
     User["1. User Speaks\n(Next.js 16 Browser)"] -->|"WebRTC Audio"| LK["2. LiveKit Server\n(Real-Time Transport)"]
     LK -->|"Audio Stream"| VAD["3. Silero VAD\n(Detects Speech End)"]
     VAD -->|"Speech Audio"| STT["4. Deepgram STT (nova-3)\n(Speech-to-Text)"]
-    STT -->|"Text Question"| InputGuard["4a. Pre-Agent Input Guardrail\n(Prompt-Injection & Topic Gate)"]
+    STT -->|"Text Question"| InputGuard["4a. Pre-Agent Input Guardrail\n(Prompt-Injection & Jev Noul Topic Gate)"]
     InputGuard -->|"Off-topic / Injection"| TTS
-    InputGuard -->|"Valid DB Question"| AI["5. LangGraph + LangChain\n(OpenAI gpt-4o-mini)"]
+    InputGuard -->|"Valid DB Question"| AI["5. LangGraph + LangChain\n(OpenRouter: openai/gpt-4o-mini)"]
     AI -->|"Needs schema? (optional)"| SchemaTools["5a. LangChain Tools\n(get_schema_tables,\nget_table_fields_tool,\nrun_sql_query)"]
     SchemaTools -->|"Table & FK Metadata"| AI
     AI -->|"Generates SQL & calls"| RunTool["6. run_sql_query Tool"]
@@ -68,7 +68,8 @@ flowchart TD
     AST -->|"Destructive (DELETE / DROP / TRUNCATE)"| Approve["7a. Waits for Human Approval\n(via LiveKit Data Channel)"]
     Approve -->|"User Approves"| DB
     DB -->|"Query Results"| AI
-    AI -->|"Summary Text"| TTS["9. Local Piper TTS\n(Text-to-Speech)"]
+    AI -->|"Summary Text"| Verify["8a. Jev Result Verification\n(typesafe/jev-1.14 Noul Check)"]
+    Verify -->|"Verified Summary"| TTS["9. Local Piper TTS\n(Text-to-Speech)"]
     TTS -->|"Voice Answer"| LK
     AI -->|"JSON Data (Table/Charts)"| LK
     LK -->|"Audio + UI Results"| User

@@ -52,14 +52,14 @@ export async function POST(req: Request) {
   const apiKey = process.env.LIVEKIT_API_KEY?.trim();
   const apiSecret = process.env.LIVEKIT_API_SECRET?.trim();
   const deepgramKey = process.env.DEEPGRAM_API_KEY?.trim();
-  const openaiKey = process.env.OPENAI_API_KEY?.trim();
+  const openrouterKey = process.env.OPENROUTER_API_KEY?.trim() || process.env.OPENAI_API_KEY?.trim();
 
   const missingKeys: string[] = [];
   if (!livekitUrl) missingKeys.push('LIVEKIT_URL');
   if (!apiKey) missingKeys.push('LIVEKIT_API_KEY');
   if (!apiSecret) missingKeys.push('LIVEKIT_API_SECRET');
   if (!deepgramKey) missingKeys.push('DEEPGRAM_API_KEY');
-  if (!openaiKey) missingKeys.push('OPENAI_API_KEY');
+  if (!openrouterKey) missingKeys.push('OPENROUTER_API_KEY');
 
   if (missingKeys.length > 0 || !livekitUrl || !apiKey || !apiSecret) {
     return NextResponse.json(

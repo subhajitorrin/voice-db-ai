@@ -5,7 +5,7 @@
 // ---------------------------------------------------------------------------
 'use client';
 
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Download,
   Lock,
@@ -40,6 +40,10 @@ export default function VoiceAssistantPage() {
     securitySettings,
     pushToast,
   } = useApp();
+
+  useEffect(() => {
+    fetch('/api/logs/reset', { method: 'POST' }).catch(() => {});
+  }, []);
 
   const {
     sessionActive,
