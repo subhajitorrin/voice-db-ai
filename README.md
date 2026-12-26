@@ -53,15 +53,19 @@ Non-technical teams wait hours or days for simple SQL reports, while engineers l
 ## System Architecture
 
 ```mermaid
-flowchart LR
-    User["Browser (Next.js 16 UI)"] <-->|"WebRTC Audio + Data Channel"| LK["LiveKit Server"]
-    LK <-->|"Audio Stream"| Agent["Python Voice Agent (LiveKit Worker)"]
-    Agent -->|"STT"| DG["Deepgram"]
-    Agent -->|"Reasoning & SQL"| LLM["OpenAI gpt-4o-mini"]
-    Agent -->|"Local TTS"| Piper["Piper TTS"]
-    Agent -->|"AST Guardrails + psycopg3"| PG[("PostgreSQL / NeonDB")]
-    User <-->|"HTTP: Paginated Query & Streaming CSV"| NextAPI["Next.js API Routes (pg Pool)"]
-    NextAPI <-->|"SQL / Schema"| PG
+flowchart TD
+    User["1. User Speaks\n(Next.js 16 Browser)"] -->|"WebRTC Audio"| LK["2. LiveKit Server\n(Real-Time Transport)"]
+    LK -->|"Audio Stream"| VAD["3. Silero VAD\n(Detects Speech End)"]
+    VAD -->|"Speech Audio"| STT["4. Deepgram STT\n(Speech-to-Text)"]
+    STT -->|"Text Question"| AI["5. LangGraph + LangChain\n(OpenAI gpt-4o-mini\ngenerates SQL)"]
+    AI -->|"Calls Tool"| Tools["6. LangChain Tools\n(get_schema_tables,\nget_table_fields_tool,\nrun_sql_query)"]
+    Tools -->|"SQL Query"| Guard["7. Safety Guardrails\n(sqlglot AST + Delete/DDL Approval)"]
+    Guard -->|"Safe SQL"| DB[("8. PostgreSQL\n(psycopg3)")]
+    DB -->|"Query Results"| AI
+    AI -->|"Summary Text"| TTS["9. Local Piper TTS\n(Text-to-Speech)"]
+    TTS -->|"Voice Answer"| LK
+    AI -->|"JSON Data (Table/Charts)"| LK
+    LK -->|"Audio + UI Results"| User
 ```
 
 ### End-to-End Request Flow (Interview Walkthrough)
