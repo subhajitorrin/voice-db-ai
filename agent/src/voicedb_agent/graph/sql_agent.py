@@ -10,6 +10,7 @@ from langgraph.prebuilt import ToolNode, tools_condition
 
 from voicedb_agent.config import settings
 from voicedb_agent.db.schema import list_tables
+from voicedb_agent.graph.input_guardrail import check_input_guardrail
 from voicedb_agent.graph.state import SqlAgentState
 from voicedb_agent.telemetry.logger import write_agent_log
 from voicedb_agent.tools.sql_tools import ApprovalRequester, EventEmitter, build_sql_tools
@@ -92,6 +93,11 @@ async def run_sql_question(
     request_delete_approval: ApprovalRequester | None = None,
 ) -> str:
     """Run a natural-language database question through the LangGraph SQL agent."""
+    guardrail = await check_input_guardrail(question)
+    if not guardrail.allowed:
+        return guardrail.rejection_message
+
+    question = guardrail.sanitized_text
     write_agent_log("LANGGRAPH_START", {"question": question, "readOnly": read_only})
     cache_key = (
         connection_url,
